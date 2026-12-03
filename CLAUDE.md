@@ -1,0 +1,18 @@
+# CLAUDE.md
+
+Guidance for AI coding sessions working on this repo.
+
+## Hedera documentation (check docs, don't answer from memory)
+- Before writing or changing any Hedera code (SDK, HTS, HCS, mirror node, Agent Kit, x402), check the official docs first.
+  - Preferred: the `hedera-docs` MCP server — use `search_hedera` and `query_docs_filesystem_hedera`, and read the `hedera` skill resource it exposes.
+  - If that server is not connected, read https://docs.hedera.com (its `llms.txt` index is a good entry point) and npm package metadata instead, and say so.
+- Do not rely on remembered class names, package names or endpoint paths. Example: the current JS SDK used by the Agent Kit is `@hiero-ledger/sdk`, not the older `@hashgraph/sdk`.
+- Do the same for ENS (https://docs.ens.domains) and Bloxchain (https://docs.bloxchain.app): verify against docs before relying on a feature; if a doc is unclear, flag it instead of guessing.
+
+## Project rules
+- Never commit secrets. `.env` is gitignored; `.env.example` documents every variable.
+- Do not write dates, day numbers or hackathon-timeline references into committed files.
+- Commit small and often. Run tests (`npm test`) before committing.
+- Everything coming from the meter simulator must be labelled "simulated" in UI and docs.
+- Keep prompts, planning notes and research in `docs/`. Log AI-assisted parts in the README "AI usage" section.
+- `SPEC.md` is the source of truth for architecture and the task checklist; update it when the design changes.
