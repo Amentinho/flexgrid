@@ -1,0 +1,23 @@
+# secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+keys/
+secrets/
+
+# deps / build
+node_modules/
+.next/
+dist/
+build/
+out/
+coverage/
+.turbo/
+.vercel/
+
+# local state
+*.log
+.DS_Store
+data/local/
