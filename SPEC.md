@@ -1,0 +1,189 @@
+# FLEXGRID — Spec
+
+A flexibility market for energy demand. A grid agent asks for a load reduction in a stressed or dirty time window. Flexible-load agents bid in a reverse auction to be paid for shifting. Winners lock a bond, deliver (as seen by a **simulated** meter), and get paid in an HTS token only if the reduction is verified. Agents that fail lose their bond. Agents that keep failing lose their ENS subname.
+
+Status of each claim: ✅ verified in docs/npm, ⚠️ not yet verified (must be checked in the slice that uses it). Sources are in `docs/research/findings.md`.
+
+---
+
+## 1. Architecture
+
+```
+            live data (no keys)                       Ethereum Sepolia (ENSv2)
+  UK Carbon Intensity fw48h ─┐                 flexgrid.eth (parent, name TBD)
+  Open-Meteo temperature ────┤                  ├─ grid.flexgrid.eth
+  recorded fixtures (fallback)┘                 ├─ ev.flexgrid.eth       each subname: own
+                 │                              ├─ heatpump.flexgrid.eth PermissionedResolver,
+                 ▼                              ├─ boiler.flexgrid.eth   agent key holds
+  ┌───────────────────────────────────┐         └─ workshop.flexgrid.eth ROLE_SET_TEXT (EAC)
+  │ Next.js app (TypeScript, Vercel)  │◄── discover fleet + read records (viem) ──┘
+  │  /lib/market   auction, verify    │
+  │  /lib/sim      seeded meter sim   │──── writes: register/unregister subname, records
+  │  /lib/agents   LLM + guardrails   │
+  │  /lib/hedera   HTS, HCS, escrow   │──── Hedera testnet ───────────────────────┐
+  │  /app          fleet, auction,    │     FLEX token (HTS fungible)              │
+  │                HCS log, prune UI  │     HCS topic "flexgrid-audit"             │
+  │  /api/agents/[name]/{a2a,mcp}     │     accounts: grid, escrow, 4 load agents │
+  └───────────────────────────────────┘◄── read back via mirror node REST ──────┘
+```
+
+- **One TypeScript app** (Next.js App Router) holds both UI and server routes. Agents run as server-side modules inside it, each with its own key and Hedera account. They are logically separate (own key, own mandate, own private cost; they only see the public need and the outcome) even though they share a process. Splitting them into separate services is out of scope.
+- **Source of truth for the market history is the HCS topic.** The UI rebuilds auctions, bids, deliveries and penalties from mirror-node topic messages. No database. Agent identity and the fleet list come from ENS. Config that can't come from either (keys, topic id, token id) lives in env vars. Nothing in the UI is hard-coded.
+- **Round driver:** a round is a sequence of short server calls (`post-need → collect-bids → award → deliver → verify-settle`), triggered from the UI (admin token required on the public deploy) so each fits inside a serverless function timeout. The public live link is read-only by default and shows the latest rounds from HCS.
+
+Libraries: `@hiero-ledger/sdk` ✅, `@hashgraph/hedera-agent-kit` + `@hashgraph/hedera-agent-kit-ai-sdk` ✅, `ai` (Vercel AI SDK v7) ✅ + Anthropic provider, `viem` ✅, `zod`, `vitest`.
+
+## 2. Agents and their rules
+
+| Agent (ENS label) | Flex resource | Owner mandate (hard constraint) | Private cost model |
+|---|---|---|---|
+| `grid` | buyer | budget cap per round; payouts above `APPROVAL_THRESHOLD` need a human click | — |
+| `ev` | 11 kW charger, car needs X kWh | car ≥ target kWh by deadline (e.g. 07:00) | low; rises as slack before deadline shrinks |
+| `heatpump` | 6 kW heat pump | indoor temp stays in [min, max] °C | depends on outdoor temp (Open-Meteo) and preheat cost |
+| `boiler` (water heater) | 3 kW element, tank | tank ≥ min °C at morning draw | very low, small capacity |
+| `workshop` | 15 kW machines | no shift during booked jobs | high (lost work); **lower physical reliability** in the sim |
+
+**Grid agent decision:** reads the 48h carbon forecast, picks the highest-intensity window within the next N hours, sizes the need (kW) and a price cap, and posts it. The LLM writes the rationale and may adjust within bounds; guardrails clamp kW, window length and cap to configured limits.
+
+**Load agent decision (per need):**
+1. Deterministic **feasibility pre-check** computes the maximum kW the load can shed in that window without breaking its mandate (simple physics: energy balance for EV/tank, first-order thermal model for the heat pump using forecast outdoor temp). If 0 → no bid.
+2. **LLM step** (structured output, zod schema) gets: the need, its mandate, feasibility max, private cost floor, recent market history from HCS (past clearing prices), and live signals. It decides whether to bid, how many kW, and the price, with a short rationale. It can weigh the cost of waiting (a later, cheaper window vs. the deadline) and strategic pricing above the floor.
+3. **Guardrails** (code, not prompt) reject or clamp: `kW ≤ feasibleMax`, `price ≥ costFloor`, `price ≤ need.cap`, `bond affordable from own balance`, schema-valid. A guardrail hit is logged to HCS (`guardrail` event) and the clamped bid is used. If the LLM is unavailable, a deterministic heuristic bids `costFloor × markup`, and the bid is tagged `decidedBy: "fallback"`.
+4. **Never break mandate** is enforced by step 1+3; the LLM cannot exceed the feasible max.
+
+## 3. Market mechanics
+
+**Reverse auction (pay-as-bid):** each agent submits at most one bid `{kW, priceTotal}` (all-or-nothing). Winner set = the subset of bids with `Σ kW ≥ need.kW` and minimum `Σ price`, subject to `Σ price ≤ need.cap`. With ≤5 agents this is an exact brute-force over subsets (2ⁿ). Ties: fewer winners, then lower agent id. If no subset covers the need, award the max-kW subset within the cap and mark the need `partially-filled`.
+
+**Delivery and verification (simulated meter):**
+- `sim(seed, roundId, agentId)` produces a baseline profile and an actual profile for the window. A seeded PRNG (mulberry32) makes it deterministic and reproducible from `SIM_SEED`. Each load has a reliability parameter (workshop lowest); delivered kW = committed kW × a factor drawn from its reliability distribution.
+- Each winner posts `before` (baseline kWh) and `after` (metered kWh) readings to HCS, labelled `"source":"simulated-meter"`.
+- **Verified** if `(before − after) ≥ 0.9 × committed kWh`. Otherwise **failed**.
+- Outcome: verified → escrow pays bid price + returns bond. Failed → escrow refunds price to grid, bond is forfeited to grid (the penalty).
+- **Prune rule:** an agent with 2 failures in its last 3 awarded rounds is retired: its subname is unregistered and removed from the fleet list, its record-write role is revoked, and a `prune` event goes to HCS.
+
+## 4. Token and settlement design (proposal)
+
+**FLEX — HTS fungible token** on testnet (2 decimals, symbol `FLEX`, treasury = grid account, no admin/supply key after creation beyond what bootstrap needs). Why a token and not HBAR: the payment and the bond are a clearly separate asset from gas, balances are easy to read on HashScan, and it is the natural "priced bid settled in HTS".
+
+**Escrow pattern (simplest real payment-on-verified-delivery):**
+
+| Step | Hedera action | Who signs |
+|---|---|---|
+| Award | `TransferTransaction`: grid → escrow, `price` FLEX (memo = round/bid id) | grid key |
+| Award | `TransferTransaction`: load → escrow, `bond` FLEX (10% of price) — **the load agent's own DeFi action**, executed through the Agent Kit token tool | load agent key |
+| Verified | escrow → load: `price + bond` | escrow key (settlement service) |
+| Failed | escrow → grid: `price + bond` | escrow key |
+| Large payout (> threshold) | held in escrow until a human approves in the UI | escrow key after approval |
+
+The escrow account's key is held by the settlement service, the same trusted party that runs the meter simulator. That trust is stated openly in the README. Every transfer's transaction id is written into the matching HCS event, so HashScan and the HCS log cross-reference.
+
+*Alternative considered:* `ScheduleCreateTransaction` with the verifier as a required signer (executes only when the verifier signs). It removes custody but adds a schedule per payout and needs more signature handling. Kept as a stretch item if time allows.
+
+**Agent → Hedera account:** each agent gets an **ECDSA (secp256k1)** Hedera account with `maxAutoAssociations = -1` (or an explicit `TokenAssociateTransaction`). The **same key** controls the agent's Sepolia address, so one key gives the agent an identity on both chains, and ENS records can point at it.
+
+## 5. HCS audit trail
+
+One topic, `flexgrid-audit`, with a submit key held by the app (only the market can write; anyone can read). Messages are compact JSON, **≤1024 bytes** ✅ (LLM rationales are trimmed to fit; the full text's sha256 is included).
+
+```json
+{"v":1,"t":"bid","round":"r-0007","agent":"ev.flexgrid.eth","kW":8,"price":"12.40","floor":"9.10",
+ "decidedBy":"llm","model":"claude-haiku-5-5","guardrail":null,"why":"slack 5h before deadline…","whyHash":"…"}
+```
+
+Event types: `need`, `bid`, `guardrail`, `award`, `escrow`, `reading`, `verify`, `settle`, `penalty`, `approval`, `prune`.
+
+## 6. ENS layout (Sepolia, ENSv2)
+
+**Parent:** one `.eth` name (e.g. `flexgrid.eth` if free) registered on ENSv2 Sepolia ✅(contracts listed) ⚠️(registration flow with MockUSDC unverified).
+
+**Fleet as a subtree:** a `UserRegistry` set as the parent's subregistry; each agent is a subname token. This is the option that supports real `unregister` (pruning) ✅. **Discovery:** the parent carries `agent-fleet` = comma-separated labels (vendor key; no standard enumerates subnames on-chain). The UI resolves the parent, then each subname. Adding or pruning an agent changes the UI with no code change.
+
+**Per-agent records** (each subname gets its own PermissionedResolver via VerifiableFactory, so a key-scoped grant affects only that agent):
+
+| Key | Standard | Example value |
+|---|---|---|
+| `agent-context` | ENSIP-26 ✅ | JSON: role, mandate summary, cost model class, reliability disclosure |
+| `agent-endpoint[a2a]` | ENSIP-26 ✅ | `https://<app>/api/agents/ev/a2a` (A2A agent card JSON) |
+| `agent-endpoint[mcp]` | ENSIP-26 ✅ | `https://<app>/api/agents/ev/mcp` (MCP over HTTP: `get_mandate`, `get_last_bid`) ⚠️ stretch if time is short |
+| `accounts[296]` + proof `accounts[296][0x…]` | ENSIP-28 ✅ | the agent's Hedera-EVM address with an EIP-712 signed consent ⚠️ (chain 296 = Hedera testnet EVM; check it is accepted) |
+| `payment-preference` | ENSIP-31 ✅ | ERC-7930 address of the FLEX token on chain 296 ⚠️ (set via ENSIP-24 `setData`, unread) |
+| `io.flexgrid.hedera-account` | ENSIP-5 service key | `0.0.12345` (native Hedera id, since ENSIP-9 has no Hedera coin type) |
+| `io.flexgrid.status` | vendor | `active` / `retired` + failure count |
+| `addr(60)` | ENSIP-9 | agent's EVM address |
+
+**Enhanced Access Control:** the parent owner grants each agent's key `ROLE_SET_TEXT` on that agent's own resolver, scoped to `agent-context`, `agent-endpoint[*]` and `io.flexgrid.status`. The agent updates its own context (e.g. "currently charging, flex available 01:00–05:00") with its own key, live in the demo. The market (parent owner) keeps `ROLE_UNREGISTER` to prune.
+
+**ENSIP-25 / ERC-8004:** optional stretch (needs an ERC-8004 registry entry; adds `agent-registration[…]`).
+
+## 7. Data flow (one round)
+
+1. Grid agent fetches carbon forecast (live, fallback fixture) → posts `need` to HCS.
+2. App resolves the fleet from ENS, calls each load agent with the need → feasibility → LLM → guardrails → `bid` (+ `guardrail`) to HCS.
+3. Auction clears → `award` to HCS → grid and winners lock FLEX in escrow → `escrow` events with tx ids.
+4. Simulator produces readings → `reading` events.
+5. Verify → `settle` (pay) or `penalty` (forfeit) with tx ids; payouts above threshold wait for `approval`.
+6. Failure counter check → maybe `prune`: unregister subname, revoke role, update `agent-fleet`, HCS event.
+7. UI re-reads HCS + ENS and shows the round, balances and links to HashScan / Sepolia Etherscan / ENS app.
+
+## 8. Demo plan (≈3 min)
+
+1. ENS fleet tree: parent → 5 subnames, records resolving live (context, endpoints, Hedera account, payment preference); one agent updates its own record with its delegated key.
+2. Grid posts a need from the live carbon forecast ("reduce 20 kW, 18:00–19:00, cap 60 FLEX").
+3. Agents bid differently, with rationale and guardrail hits visible (e.g. heat pump clamped by comfort limit).
+4. Award → escrow transfers in HTS; winners deliver (simulated meter, labelled).
+5. Workshop under-delivers → bond forfeited; second failure → subname pruned, disappears from the fleet.
+6. Everything verifiable on HashScan (token transfers, HCS topic) and Sepolia (ENS).
+7. (Phase 2, if built) governed payout: allowed vs rejected on-chain.
+
+## 9. Risks and open questions
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| `hedera-docs` MCP not connected in this session | Hedera facts came from web docs, not the MCP | Connect it before slice (a), re-check SDK calls |
+| ENSv2 Sepolia registration flow (MockUSDC payment, UserRegistry, VerifiableFactory) unverified ⚠️ | Could block slice (d) | Use `ens-cli` (emits calldata) to discover the exact calls; fallback: resolver-only subnames on a single PermissionedResolver (no per-agent isolation) |
+| ENSIP-24/28/31 encodings (ERC-7930, chain 296) unverified ⚠️ | Records may not be read by other tools | Keep the plain vendor keys too, so the demo works regardless |
+| ens-cli is experimental, not on npm | Install/behaviour may change | Use viem directly once calls are known |
+| Mirror node lag (seconds) | UI shows events late | Optimistic UI from the server response, reconciled from mirror node |
+| HCS 1024-byte limit | Long rationales fail | Trim + hash |
+| LLM latency / outage | Slow or failed rounds | Timeout + deterministic fallback, tagged in HCS |
+| Live APIs down | No live signal | Recorded fixtures in repo, labelled "recorded" in the UI |
+| Public live link spends testnet funds | Anyone could drain the faucet balance | Write routes require `ADMIN_TOKEN`; public mode is read-only replay |
+| Deployment needs the owner's Vercel account | Can't publish the link myself | Owner runs `vercel deploy` or connects the GitHub repo |
+| Escrow is custodial (trusted settlement key) | Weaker trust story | Stated in README; ScheduleCreate variant as stretch |
+| Bloxchain on Hedera | Not listed; ~16.16M gas mint and no official factory there | Phase 2 on Sepolia only (see §10) |
+
+## 10. Phase 2 — Bloxchain (only after slices a–f work)
+
+Findings: official deployments on Sepolia (plus other testnets/mainnets per the networks page, which conflicts with the glossary). **Hedera is not supported**, and deploying it ourselves would not use official addresses. So the governed account would live on **Sepolia**. Proposed shape: the grid's *payout authorisation* account is a Bloxchain governed Account on Sepolia holding a Sepolia budget token. Payouts go only to allowlisted agent addresses (the ones in ENS); a payout to a non-allowlisted address or from an unauthorised role reverts on-chain → the "allowed vs rejected" moment. The Hedera FLEX settlement stays as is; the Sepolia payout is a parallel governed budget leg. Open points: docs describe SDK 1.x while npm is 2.0.x; no per-transaction cap is documented (only allowlists); time lock minimum is 1 day, so the time-lock path cannot finish live in a demo; the Builder Feedback Form URL was not found in the docs.
+
+## 11. Task checklist
+
+**(a) Hedera foundation**
+- [ ] Connect/verify `hedera-docs` MCP; re-check SDK classes and mirror-node paths
+- [ ] Project scaffold (Next.js + TS + vitest), `npm test` green
+- [ ] Bootstrap script: create grid/escrow/agent ECDSA accounts, FLEX token, audit topic, write ids to `.env`
+- [ ] HCS logger (schema, ≤1024 B, trim+hash) + mirror-node reader
+- [ ] Escrow transfers (lock / release / forfeit) with tx ids
+**(b) Simulator and auction**
+- [ ] Seeded simulator (baseline/actual, reliability) — tests
+- [ ] Reverse auction (exact subset, cap, ties, partial fill) — tests
+- [ ] Verification + penalty + prune counter — tests
+**(c) Agents**
+- [ ] Live data clients (carbon fw48h, Open-Meteo) + fixtures fallback
+- [ ] Feasibility models per load (mandate never broken) — tests
+- [ ] LLM decision (AI SDK, structured output) + guardrails + fallback — tests for guardrails
+- [ ] Load agent bond deposit through Agent Kit token tool
+- [ ] Grid agent need posting + human approval threshold
+**(d) ENS**
+- [ ] Register parent on ENSv2 Sepolia; UserRegistry subtree; 5 subnames
+- [ ] Per-agent PermissionedResolver + records; EAC grant to agent keys
+- [ ] ENSIP-28 signed account proof, ENSIP-31 payment preference (if encodings verify)
+- [ ] Prune = unregister + revoke + fleet list update
+**(e) UI**
+- [ ] Fleet view from ENS, round view, HCS log, balances, penalty/prune moment, explorer links, "simulated" labels
+- [ ] A2A agent cards (+ MCP endpoint if time)
+**(f) Ship**
+- [ ] Deploy (Vercel), read-only public mode, admin token for writes
+- [ ] README: setup, architecture, decision logic, AI usage, demo script, Hedera vs Sepolia split
+**(g) Phase 2 (optional):** Bloxchain governed payout on Sepolia
