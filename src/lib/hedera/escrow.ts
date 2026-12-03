@@ -42,7 +42,7 @@ export interface Transfer {
   from: string; // Hedera account id
   to: string;
   units: bigint;
-  kind: "payment-lock" | "bond-lock" | "settle" | "penalty";
+  kind: "payment-lock" | "bond-lock" | "settle" | "penalty" | "float";
   memo: string;
 }
 
