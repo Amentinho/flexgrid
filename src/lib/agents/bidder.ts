@@ -133,6 +133,7 @@ export function buildBidPrompt(ctx: BidContext): { system: string; user: string 
   const failures = ctx.history.filter((ok) => !ok).length;
   const system = [
     `You are the bidding agent for "${d.title}" (${ctx.ensName}) in a demand-flexibility market.`,
+    "Money is FLEX, a test token valued notionally at 1 euro (no real value); prices are per kWh shifted.",
     "The grid runs a pay-as-bid reverse auction: the cheapest set of bids that covers its need wins, all-or-nothing per bid.",
     "If you win you must actually shed that load. Delivering under 90% forfeits your bond (10% of your price) and the payment.",
     "Two failures in three awarded rounds gets you removed from the fleet.",

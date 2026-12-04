@@ -3,9 +3,10 @@ import { decideBid, type BidLLM, type BidResult } from "../agents/bidder";
 import { lockBond } from "../agents/bond";
 import { assessFeasibility } from "../agents/feasibility";
 import { FLEET } from "../agents/fleet";
-import { planNeed, type NeedPlan } from "../agents/grid";
+import { planNeed, planNeedSpain, type NeedPlan } from "../agents/grid";
 import { getCarbonForecast, recordedCarbon } from "../data/carbon";
 import { getGridSnapshot } from "../data/elexon";
+import { getSpainGrid, recordedSpain } from "../data/ree";
 import { simulateDeviceDelivery } from "../sim/devices";
 import { getWeather, meanTemp } from "../data/weather";
 import type { FlexEvent } from "../hcs/events";
@@ -22,7 +23,7 @@ import { marketState } from "./state";
 
 /**
  * One full market round on Hedera:
- * grid need (live carbon) -> load agents bid (Claude + guardrails) -> reverse auction ->
+ * grid need (live grid data) -> load agents bid (Claude + guardrails) -> reverse auction ->
  * bonds (Agent Kit) and payments locked -> SIMULATED meter -> verify -> settle / penalty,
  * large releases held for human approval on a scheduled transfer. Every step goes to HCS.
  */
@@ -30,6 +31,8 @@ import { marketState } from "./state";
 export interface RoundDeps {
   cfg: MarketConfig;
   ensParent: string; // e.g. "flexgrid.eth"
+  /** Which grid the market serves. ES (default): Red Eléctrica prices, Barcelona weather. GB: carbon + Elexon, London. */
+  region?: Region;
   seed: string;
   thresholdUnits: bigint; // vault + approval above this (price + bond)
   vault?: string;
@@ -82,20 +85,14 @@ export async function runRound(d: RoundDeps): Promise<RoundSummary> {
     // 0. State from the public log.
     const state = marketState((await readTopicEvents(mirror, cfg.topicId)).map((e) => e.event));
 
-    // 1. Grid agent plans the need from live carbon data.
-    const [carbonLive, grid] = await Promise.all([getCarbonForecast({ now }), getGridSnapshot({ now })]);
-    let carbon = carbonLive;
-    let need = planNeed(carbon, now, undefined, grid);
-    if (!need && d.forceNeed) {
-      carbon = { source: "recorded", periods: recordedCarbon(now) };
-      need = planNeed(carbon, now, undefined, grid);
-    }
+    // 1. Grid agent plans the need from live grid data (Spain: REE prices; GB: carbon + Elexon).
+    const need = await planForRegion(d.region ?? "ES", now, !!d.forceNeed);
     summary.need = need;
     if (!need) {
-      say("Grid is clean for the next 24 h: no flexibility needed this round.");
+      say("No stressed hour in the next 24 h: no flexibility needed this round.");
       return summary;
     }
-    const weather = await getWeather({ now });
+    const weather = await getWeather({ now, place: (d.region ?? "ES") === "GB" ? "london" : "barcelona" });
     const win = { start: need.window.start, end: need.window.end, outdoorC: meanTemp(weather.hours, need.window.start, need.window.end) };
     const hours = (win.end.getTime() - win.start.getTime()) / 3_600_000;
     await log({ v: 1, round, t: "need", agent: ens("grid"), kW: need.kW, start: win.start.toISOString(), end: win.end.toISOString(), cap: fromUnits(need.capUnits), signal: need.signal, why: need.why });
@@ -251,4 +248,16 @@ export async function approvePending(
     if (!client) c.close();
     if (!logClient) lc.close();
   }
+}
+
+export type Region = "ES" | "GB";
+
+/** The grid agent's plan for the region; with force, falls back to the recorded (labelled) day. */
+async function planForRegion(region: Region, now: Date, force: boolean): Promise<NeedPlan | null> {
+  if (region === "GB") {
+    const [carbon, grid] = await Promise.all([getCarbonForecast({ now }), getGridSnapshot({ now })]);
+    return planNeed(carbon, now, undefined, grid) ?? (force ? planNeed({ source: "recorded", periods: recordedCarbon(now) }, now, undefined, grid) : null);
+  }
+  const grid = await getSpainGrid({ now });
+  return planNeedSpain(grid, now) ?? (force ? planNeedSpain(recordedSpain(now), now) : null);
 }

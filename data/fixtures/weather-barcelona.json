@@ -1,0 +1,127 @@
+{
+ "note": "Recorded Open-Meteo hourly forecast for Barcelona (41.39,2.17). Hours are offsets from the first value; the loader rebases them onto the current time.",
+ "latitude": 41.39,
+ "longitude": 2.17,
+ "hours": [
+  {
+   "offsetH": 0,
+   "tempC": 14.5
+  },
+  {
+   "offsetH": 1,
+   "tempC": 13.7
+  },
+  {
+   "offsetH": 2,
+   "tempC": 12.9
+  },
+  {
+   "offsetH": 3,
+   "tempC": 12.4
+  },
+  {
+   "offsetH": 4,
+   "tempC": 12.0
+  },
+  {
+   "offsetH": 5,
+   "tempC": 11.8
+  },
+  {
+   "offsetH": 6,
+   "tempC": 11.7
+  },
+  {
+   "offsetH": 7,
+   "tempC": 11.6
+  },
+  {
+   "offsetH": 8,
+   "tempC": 11.4
+  },
+  {
+   "offsetH": 9,
+   "tempC": 11.2
+  },
+  {
+   "offsetH": 10,
+   "tempC": 10.9
+  },
+  {
+   "offsetH": 11,
+   "tempC": 10.7
+  },
+  {
+   "offsetH": 12,
+   "tempC": 10.4
+  },
+  {
+   "offsetH": 13,
+   "tempC": 10.1
+  },
+  {
+   "offsetH": 14,
+   "tempC": 10.3
+  },
+  {
+   "offsetH": 15,
+   "tempC": 11.2
+  },
+  {
+   "offsetH": 16,
+   "tempC": 12.4
+  },
+  {
+   "offsetH": 17,
+   "tempC": 13.4
+  },
+  {
+   "offsetH": 18,
+   "tempC": 14.2
+  },
+  {
+   "offsetH": 19,
+   "tempC": 14.6
+  },
+  {
+   "offsetH": 20,
+   "tempC": 14.8
+  },
+  {
+   "offsetH": 21,
+   "tempC": 14.6
+  },
+  {
+   "offsetH": 22,
+   "tempC": 14.1
+  },
+  {
+   "offsetH": 23,
+   "tempC": 13.8
+  },
+  {
+   "offsetH": 24,
+   "tempC": 13.8
+  },
+  {
+   "offsetH": 25,
+   "tempC": 13.7
+  },
+  {
+   "offsetH": 26,
+   "tempC": 13.0
+  },
+  {
+   "offsetH": 27,
+   "tempC": 12.2
+  },
+  {
+   "offsetH": 28,
+   "tempC": 11.5
+  },
+  {
+   "offsetH": 29,
+   "tempC": 11.5
+  }
+ ]
+}

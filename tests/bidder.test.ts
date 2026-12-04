@@ -8,7 +8,8 @@ import { bondFor } from "@/lib/hedera/escrow";
 const ctx = (patch: Partial<BidContext> = {}): BidContext => ({
   round: "r1",
   ensName: "ev.flexgrid.eth",
-  device: device("ev"),
+  // Fixed test economics (not the fleet's), so these tests pin the guardrail arithmetic.
+  device: { ...device("ev"), economics: { baseCostPerKWh: 0.9, maxBond: 5 } },
   need: {
     kW: 20,
     capUnits: 3700n,

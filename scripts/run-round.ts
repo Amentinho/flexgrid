@@ -20,8 +20,9 @@ async function main() {
   const s = await runRound({
     cfg,
     ensParent: process.env.ENS_PARENT_NAME || "flexgrid.eth",
+    region: process.env.GRID_REGION === "GB" ? "GB" : "ES",
     seed: process.env.SIM_SEED ?? "42",
-    thresholdUnits: toUnits(process.env.APPROVAL_THRESHOLD_FLEX ?? "20"),
+    thresholdUnits: toUnits(process.env.APPROVAL_THRESHOLD_FLEX ?? "1"),
     vault: process.env.VAULT_ACCOUNT_ID || undefined,
     approverKey: process.env.APPROVER_KEY ? parseKey(process.env.APPROVER_KEY) : undefined,
     autoApprove: args.has("--approve"),

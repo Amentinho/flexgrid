@@ -1,0 +1,573 @@
+{
+ "note": "Recorded REE (Red Electrica) REData snapshot for peninsular Spain: day-ahead spot price (15 min, EUR/MWh), real demand and demand forecast (MW), daily average CO2 intensity. Offsets are minutes from the current quarter hour; the loader rebases them onto the current time.",
+ "demandMW": 37503,
+ "carbonGPerKWh": 188,
+ "prices": [
+  {
+   "offsetMin": 0,
+   "eurPerMWh": 289.73
+  },
+  {
+   "offsetMin": 15,
+   "eurPerMWh": 295.71
+  },
+  {
+   "offsetMin": 30,
+   "eurPerMWh": 294.53
+  },
+  {
+   "offsetMin": 45,
+   "eurPerMWh": 296.8
+  },
+  {
+   "offsetMin": 60,
+   "eurPerMWh": 296.01
+  },
+  {
+   "offsetMin": 75,
+   "eurPerMWh": 296.31
+  },
+  {
+   "offsetMin": 90,
+   "eurPerMWh": 291.27
+  },
+  {
+   "offsetMin": 105,
+   "eurPerMWh": 288.02
+  },
+  {
+   "offsetMin": 120,
+   "eurPerMWh": 300
+  },
+  {
+   "offsetMin": 135,
+   "eurPerMWh": 294.02
+  },
+  {
+   "offsetMin": 150,
+   "eurPerMWh": 277.31
+  },
+  {
+   "offsetMin": 165,
+   "eurPerMWh": 272.86
+  },
+  {
+   "offsetMin": 180,
+   "eurPerMWh": 271.54
+  },
+  {
+   "offsetMin": 195,
+   "eurPerMWh": 270.28
+  },
+  {
+   "offsetMin": 210,
+   "eurPerMWh": 262.01
+  },
+  {
+   "offsetMin": 225,
+   "eurPerMWh": 250.37
+  },
+  {
+   "offsetMin": 240,
+   "eurPerMWh": 256.54
+  },
+  {
+   "offsetMin": 255,
+   "eurPerMWh": 246.5
+  },
+  {
+   "offsetMin": 270,
+   "eurPerMWh": 242.41
+  },
+  {
+   "offsetMin": 285,
+   "eurPerMWh": 231.96
+  },
+  {
+   "offsetMin": 300,
+   "eurPerMWh": 256.85
+  },
+  {
+   "offsetMin": 315,
+   "eurPerMWh": 249.83
+  },
+  {
+   "offsetMin": 330,
+   "eurPerMWh": 240.9
+  },
+  {
+   "offsetMin": 345,
+   "eurPerMWh": 235
+  },
+  {
+   "offsetMin": 360,
+   "eurPerMWh": 235
+  },
+  {
+   "offsetMin": 375,
+   "eurPerMWh": 228.78
+  },
+  {
+   "offsetMin": 390,
+   "eurPerMWh": 219.04
+  },
+  {
+   "offsetMin": 405,
+   "eurPerMWh": 211.5
+  },
+  {
+   "offsetMin": 420,
+   "eurPerMWh": 211.37
+  },
+  {
+   "offsetMin": 435,
+   "eurPerMWh": 210.2
+  },
+  {
+   "offsetMin": 450,
+   "eurPerMWh": 209.11
+  },
+  {
+   "offsetMin": 465,
+   "eurPerMWh": 207.98
+  },
+  {
+   "offsetMin": 480,
+   "eurPerMWh": 207.14
+  },
+  {
+   "offsetMin": 495,
+   "eurPerMWh": 205.37
+  },
+  {
+   "offsetMin": 510,
+   "eurPerMWh": 205
+  },
+  {
+   "offsetMin": 525,
+   "eurPerMWh": 205
+  },
+  {
+   "offsetMin": 540,
+   "eurPerMWh": 206.85
+  },
+  {
+   "offsetMin": 555,
+   "eurPerMWh": 205
+  },
+  {
+   "offsetMin": 570,
+   "eurPerMWh": 204.71
+  },
+  {
+   "offsetMin": 585,
+   "eurPerMWh": 204.71
+  },
+  {
+   "offsetMin": 600,
+   "eurPerMWh": 205
+  },
+  {
+   "offsetMin": 615,
+   "eurPerMWh": 206.85
+  },
+  {
+   "offsetMin": 630,
+   "eurPerMWh": 207.98
+  },
+  {
+   "offsetMin": 645,
+   "eurPerMWh": 208.75
+  },
+  {
+   "offsetMin": 660,
+   "eurPerMWh": 211.5
+  },
+  {
+   "offsetMin": 675,
+   "eurPerMWh": 229.71
+  },
+  {
+   "offsetMin": 690,
+   "eurPerMWh": 235.53
+  },
+  {
+   "offsetMin": 705,
+   "eurPerMWh": 230.94
+  },
+  {
+   "offsetMin": 720,
+   "eurPerMWh": 223.47
+  },
+  {
+   "offsetMin": 735,
+   "eurPerMWh": 227.88
+  },
+  {
+   "offsetMin": 750,
+   "eurPerMWh": 233.21
+  },
+  {
+   "offsetMin": 765,
+   "eurPerMWh": 235.94
+  },
+  {
+   "offsetMin": 780,
+   "eurPerMWh": 240.05
+  },
+  {
+   "offsetMin": 795,
+   "eurPerMWh": 244.76
+  },
+  {
+   "offsetMin": 810,
+   "eurPerMWh": 243.21
+  },
+  {
+   "offsetMin": 825,
+   "eurPerMWh": 238.47
+  },
+  {
+   "offsetMin": 840,
+   "eurPerMWh": 236.96
+  },
+  {
+   "offsetMin": 855,
+   "eurPerMWh": 224
+  },
+  {
+   "offsetMin": 870,
+   "eurPerMWh": 223.19
+  },
+  {
+   "offsetMin": 885,
+   "eurPerMWh": 211.46
+  },
+  {
+   "offsetMin": 900,
+   "eurPerMWh": 218.65
+  },
+  {
+   "offsetMin": 915,
+   "eurPerMWh": 210.2
+  },
+  {
+   "offsetMin": 930,
+   "eurPerMWh": 207.15
+  },
+  {
+   "offsetMin": 945,
+   "eurPerMWh": 199.87
+  },
+  {
+   "offsetMin": 960,
+   "eurPerMWh": 201.7
+  },
+  {
+   "offsetMin": 975,
+   "eurPerMWh": 200
+  },
+  {
+   "offsetMin": 990,
+   "eurPerMWh": 199.66
+  },
+  {
+   "offsetMin": 1005,
+   "eurPerMWh": 199.2
+  },
+  {
+   "offsetMin": 1020,
+   "eurPerMWh": 198
+  },
+  {
+   "offsetMin": 1035,
+   "eurPerMWh": 197
+  },
+  {
+   "offsetMin": 1050,
+   "eurPerMWh": 195.04
+  },
+  {
+   "offsetMin": 1065,
+   "eurPerMWh": 194.94
+  },
+  {
+   "offsetMin": 1080,
+   "eurPerMWh": 196.55
+  },
+  {
+   "offsetMin": 1095,
+   "eurPerMWh": 196.55
+  },
+  {
+   "offsetMin": 1110,
+   "eurPerMWh": 195
+  },
+  {
+   "offsetMin": 1125,
+   "eurPerMWh": 195
+  },
+  {
+   "offsetMin": 1140,
+   "eurPerMWh": 194.44
+  },
+  {
+   "offsetMin": 1155,
+   "eurPerMWh": 194.44
+  },
+  {
+   "offsetMin": 1170,
+   "eurPerMWh": 192.87
+  },
+  {
+   "offsetMin": 1185,
+   "eurPerMWh": 192.87
+  },
+  {
+   "offsetMin": 1200,
+   "eurPerMWh": 192.5
+  },
+  {
+   "offsetMin": 1215,
+   "eurPerMWh": 194.44
+  },
+  {
+   "offsetMin": 1230,
+   "eurPerMWh": 199.2
+  },
+  {
+   "offsetMin": 1245,
+   "eurPerMWh": 199.8
+  },
+  {
+   "offsetMin": 1260,
+   "eurPerMWh": 199.87
+  },
+  {
+   "offsetMin": 1275,
+   "eurPerMWh": 207.98
+  },
+  {
+   "offsetMin": 1290,
+   "eurPerMWh": 220
+  },
+  {
+   "offsetMin": 1305,
+   "eurPerMWh": 235
+  },
+  {
+   "offsetMin": 1320,
+   "eurPerMWh": 223.47
+  },
+  {
+   "offsetMin": 1335,
+   "eurPerMWh": 238.47
+  },
+  {
+   "offsetMin": 1350,
+   "eurPerMWh": 246.82
+  },
+  {
+   "offsetMin": 1365,
+   "eurPerMWh": 248.46
+  },
+  {
+   "offsetMin": 1380,
+   "eurPerMWh": 245
+  },
+  {
+   "offsetMin": 1395,
+   "eurPerMWh": 248.86
+  },
+  {
+   "offsetMin": 1410,
+   "eurPerMWh": 249.83
+  },
+  {
+   "offsetMin": 1425,
+   "eurPerMWh": 249.83
+  },
+  {
+   "offsetMin": 1440,
+   "eurPerMWh": 246.23
+  },
+  {
+   "offsetMin": 1455,
+   "eurPerMWh": 243.21
+  },
+  {
+   "offsetMin": 1470,
+   "eurPerMWh": 245.79
+  },
+  {
+   "offsetMin": 1485,
+   "eurPerMWh": 246
+  },
+  {
+   "offsetMin": 1500,
+   "eurPerMWh": 248.26
+  },
+  {
+   "offsetMin": 1515,
+   "eurPerMWh": 248.26
+  },
+  {
+   "offsetMin": 1530,
+   "eurPerMWh": 248.26
+  },
+  {
+   "offsetMin": 1545,
+   "eurPerMWh": 246.96
+  },
+  {
+   "offsetMin": 1560,
+   "eurPerMWh": 247.94
+  },
+  {
+   "offsetMin": 1575,
+   "eurPerMWh": 246.65
+  },
+  {
+   "offsetMin": 1590,
+   "eurPerMWh": 241.63
+  },
+  {
+   "offsetMin": 1605,
+   "eurPerMWh": 237
+  },
+  {
+   "offsetMin": 1620,
+   "eurPerMWh": 240.05
+  }
+ ],
+ "forecast": [
+  {
+   "offsetMin": 0,
+   "mw": 37360
+  },
+  {
+   "offsetMin": 15,
+   "mw": 37520
+  },
+  {
+   "offsetMin": 30,
+   "mw": 37655
+  },
+  {
+   "offsetMin": 45,
+   "mw": 37773
+  },
+  {
+   "offsetMin": 60,
+   "mw": 37979
+  },
+  {
+   "offsetMin": 75,
+   "mw": 38129
+  },
+  {
+   "offsetMin": 90,
+   "mw": 38098
+  },
+  {
+   "offsetMin": 105,
+   "mw": 37937
+  },
+  {
+   "offsetMin": 120,
+   "mw": 37873
+  },
+  {
+   "offsetMin": 135,
+   "mw": 37673
+  },
+  {
+   "offsetMin": 150,
+   "mw": 37103
+  },
+  {
+   "offsetMin": 165,
+   "mw": 36437
+  },
+  {
+   "offsetMin": 180,
+   "mw": 35712
+  },
+  {
+   "offsetMin": 195,
+   "mw": 34931
+  },
+  {
+   "offsetMin": 210,
+   "mw": 34061
+  },
+  {
+   "offsetMin": 225,
+   "mw": 33244
+  },
+  {
+   "offsetMin": 240,
+   "mw": 32360
+  },
+  {
+   "offsetMin": 255,
+   "mw": 31540
+  },
+  {
+   "offsetMin": 270,
+   "mw": 30908
+  },
+  {
+   "offsetMin": 285,
+   "mw": 30336
+  },
+  {
+   "offsetMin": 300,
+   "mw": 29833
+  },
+  {
+   "offsetMin": 315,
+   "mw": 29357
+  },
+  {
+   "offsetMin": 330,
+   "mw": 28869
+  },
+  {
+   "offsetMin": 345,
+   "mw": 28382
+  },
+  {
+   "offsetMin": 360,
+   "mw": 27866
+  },
+  {
+   "offsetMin": 375,
+   "mw": 27371
+  },
+  {
+   "offsetMin": 390,
+   "mw": 26931
+  },
+  {
+   "offsetMin": 405,
+   "mw": 26538
+  },
+  {
+   "offsetMin": 420,
+   "mw": 26129
+  },
+  {
+   "offsetMin": 435,
+   "mw": 25762
+  },
+  {
+   "offsetMin": 450,
+   "mw": 25494
+  },
+  {
+   "offsetMin": 465,
+   "mw": 25261
+  }
+ ]
+}

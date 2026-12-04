@@ -3,7 +3,10 @@
  * never break) and its private economics. Mandates are published (summarised) in ENS;
  * costs stay private to each agent.
  *
- * All energy in kWh, power in kW, money in FLEX per kWh shifted.
+ * All energy in kWh, power in kW, money in FLEX per kWh shifted. FLEX is a test token valued
+ * notionally at €1 (no real value), so costs are in €/kWh: what the owner gives up
+ * (comfort, convenience, a later job) is worth a few cents per kWh.
+ * Mandate hours are UTC; Barcelona is UTC+1 in winter, UTC+2 in summer.
  */
 
 export interface EvMandate {
@@ -61,28 +64,28 @@ export const FLEET: Device[] = [
     title: "EV charger",
     owner: "Commuter household. Car must be charged for the morning drive.",
     mandate: { kind: "ev", chargerKW: 11, batteryKWh: 64, socKWh: 22, targetKWh: 52, deadlineHourUTC: 7 },
-    economics: { baseCostPerKWh: 0.9, maxBond: 5 },
+    economics: { baseCostPerKWh: 0.03, maxBond: 1 },
   },
   {
     label: "heatpump",
     title: "Heat pump",
     owner: "Family home. Living room must stay between 19 and 23 °C.",
     mandate: { kind: "heatpump", ratedKW: 5, indoorC: 21.5, minC: 19, maxC: 23, lossPerHourPerDeltaC: 0.08 },
-    economics: { baseCostPerKWh: 1.2, maxBond: 4 },
+    economics: { baseCostPerKWh: 0.06, maxBond: 1 },
   },
   {
     label: "boiler",
     title: "Water heater",
     owner: "Flat with a 200 L tank. Water must stay at 50 °C or more for showers.",
     mandate: { kind: "boiler", ratedKW: 3, tankC: 60, minC: 50, lossCPerHour: 1.5 },
-    economics: { baseCostPerKWh: 0.8, maxBond: 2 },
+    economics: { baseCostPerKWh: 0.02, maxBond: 0.5 },
   },
   {
     label: "workshop",
     title: "Small workshop",
     owner: "Carpentry workshop. Booked jobs can't be interrupted; other machining can wait.",
     mandate: { kind: "workshop", discretionaryKW: 12, bookedJobsUTC: [[8, 12], [13, 16]] },
-    economics: { baseCostPerKWh: 0.7, maxBond: 6 },
+    economics: { baseCostPerKWh: 0.05, maxBond: 1.5 },
   },
 ];
 

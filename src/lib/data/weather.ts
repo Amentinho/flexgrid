@@ -1,4 +1,5 @@
-import recorded from "../../../data/fixtures/weather-london.json";
+import recordedLondon from "../../../data/fixtures/weather-london.json";
+import recordedBarcelona from "../../../data/fixtures/weather-barcelona.json";
 import type { DataSource } from "./carbon";
 
 /**
@@ -18,6 +19,10 @@ export interface WeatherForecast {
 }
 
 export const LONDON = { latitude: 51.51, longitude: -0.13 };
+export const BARCELONA = { latitude: 41.39, longitude: 2.17 };
+
+export type Place = "barcelona" | "london";
+const PLACES = { barcelona: { ...BARCELONA, recorded: recordedBarcelona }, london: { ...LONDON, recorded: recordedLondon } };
 
 interface ApiResponse {
   hourly?: { time: string[]; temperature_2m: (number | null)[] };
@@ -35,19 +40,20 @@ export function parseOpenMeteo(json: ApiResponse): HourTemp[] {
   return out;
 }
 
-export function recordedWeather(now = new Date()): HourTemp[] {
+export function recordedWeather(now = new Date(), place: Place = "barcelona"): HourTemp[] {
+  const recorded = PLACES[place].recorded;
   const start = new Date(now);
   start.setUTCMinutes(0, 0, 0);
   return recorded.hours.map((h) => ({ time: new Date(start.getTime() + h.offsetH * 3_600_000), tempC: h.tempC }));
 }
 
 export async function getWeather(
-  opts: { now?: Date; fetchImpl?: typeof fetch; timeoutMs?: number; latitude?: number; longitude?: number } = {},
+  opts: { now?: Date; fetchImpl?: typeof fetch; timeoutMs?: number; place?: Place } = {},
 ): Promise<WeatherForecast> {
   const now = opts.now ?? new Date();
   const f = opts.fetchImpl ?? fetch;
-  const lat = opts.latitude ?? LONDON.latitude;
-  const lon = opts.longitude ?? LONDON.longitude;
+  const place = opts.place ?? "barcelona";
+  const { latitude: lat, longitude: lon } = PLACES[place];
   try {
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m&forecast_days=2&timezone=UTC`;
     const res = await f(url, { signal: AbortSignal.timeout(opts.timeoutMs ?? 6000) });
@@ -56,7 +62,7 @@ export async function getWeather(
     if (hours.length < 12) throw new Error("open-meteo returned too few hours");
     return { source: "live", hours };
   } catch {
-    return { source: "recorded", hours: recordedWeather(now) };
+    return { source: "recorded", hours: recordedWeather(now, place) };
   }
 }
 
