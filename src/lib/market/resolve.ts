@@ -1,4 +1,4 @@
-import { fromUnits, needsApproval, planSettlement, type Transfer } from "../hedera/escrow";
+import { fromUnits, holderFor, needsApproval, planSettlement, type Transfer } from "../hedera/escrow";
 import type { FlexEvent } from "../hcs/events";
 import { simulateDelivery, type MeterReading } from "../sim/meter";
 import type { Award } from "./auction";
@@ -16,6 +16,7 @@ export interface RoundContext {
   hours: number;
   grid: string; // Hedera account ids
   escrow: string;
+  vault?: string; // 2-of-2 payout vault; large rounds settle from here via a scheduled transfer
   accounts: Record<string, string>; // agent label -> Hedera account id
   ensName: (agent: string) => string;
   histories: Record<string, History>; // agent label -> past outcomes, oldest first
@@ -43,8 +44,9 @@ export function resolveRound(ctx: RoundContext, award: Award): Outcome[] {
 
     const reading = simulateDelivery({ seed: ctx.seed, round: ctx.round, agent: w.agent, committedKW: w.kW, hours: ctx.hours });
     const verification = verifyDelivery(w.kW, ctx.hours, reading);
-    const parties = { grid: ctx.grid, escrow: ctx.escrow, agent: account };
-    const transfer = planSettlement(parties, ctx.round, w.priceUnits, verification.ok);
+    const parties = { grid: ctx.grid, escrow: ctx.escrow, agent: account, vault: ctx.vault };
+    const holder = holderFor(parties, w.priceUnits, ctx.approvalThresholdUnits);
+    const transfer = planSettlement(parties, ctx.round, w.priceUnits, verification.ok, holder);
     const history = [...(ctx.histories[w.agent] ?? []), verification.ok];
     const st = standing(history);
     const bondUnits = transfer.units - w.priceUnits;
@@ -58,7 +60,7 @@ export function resolveRound(ctx: RoundContext, award: Award): Outcome[] {
       reading,
       verification,
       transfer,
-      needsApproval: needsApproval(transfer, ctx.approvalThresholdUnits),
+      needsApproval: needsApproval(transfer, ctx.approvalThresholdUnits, ctx.vault),
       history,
       standing: st,
       events: (tx: string): FlexEvent[] => {

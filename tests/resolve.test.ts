@@ -90,6 +90,19 @@ describe("round resolution", () => {
     });
   });
 
+  it("with a vault, large rounds settle from the vault and always need the approver", () => {
+    withProfiles({ ev: always(true), workshop: always(false), boiler: always(true) }, () => {
+      const award = clearAuction({ kW: 25, capUnits: 99999n }, [bid("ev", 8, 6000), bid("workshop", 12, 7000), bid("boiler", 3, 100)]);
+      const byAgent = Object.fromEntries(resolveRound(ctx({ vault: "0.0.900" }), award).map((o) => [o.agent, o]));
+      expect(byAgent.ev.transfer).toMatchObject({ from: "0.0.900", to: "0.0.301", kind: "settle" });
+      expect(byAgent.ev.needsApproval).toBe(true);
+      expect(byAgent.workshop.transfer).toMatchObject({ from: "0.0.900", to: "0.0.100", kind: "penalty" });
+      expect(byAgent.workshop.needsApproval).toBe(true); // the vault's 2-of-2 key requires it
+      expect(byAgent.boiler.transfer.from).toBe("0.0.200"); // small round: plain escrow, no approval
+      expect(byAgent.boiler.needsApproval).toBe(false);
+    });
+  });
+
   it("is deterministic for the real profiles and the same seed", () => {
     const award = clearAuction({ kW: 25, capUnits: 9000n }, [bid("ev", 8, 1000), bid("heatpump", 4, 500), bid("workshop", 13, 1500)]);
     const a = resolveRound(ctx(), award).map((o) => [o.reading, o.verification.ok]);

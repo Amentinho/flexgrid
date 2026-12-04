@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   bondFor,
   fromUnits,
+  holderFor,
   needsApproval,
   planLocks,
   planSettlement,
@@ -65,5 +66,23 @@ describe("escrow plan", () => {
     expect(needsApproval(big, threshold)).toBe(true);
     expect(needsApproval(small, threshold)).toBe(false);
     expect(needsApproval(penalty, threshold)).toBe(false);
+  });
+});
+
+describe("payout vault routing", () => {
+  const withVault = { ...parties, vault: "0.0.900" };
+  it("holds a round in the vault only when price + bond exceed the threshold and a vault exists", () => {
+    expect(holderFor(withVault, 4500n, 5000n)).toBe("0.0.200"); // 45.00 + 4.50 = 49.50
+    expect(holderFor(withVault, 4600n, 5000n)).toBe("0.0.900"); // 46.00 + 4.60 = 50.60
+    expect(holderFor(parties, 9999n, 5000n)).toBe("0.0.200");
+  });
+  it("locks and releases through the holder; anything leaving the vault needs approval", () => {
+    const locks = planLocks(withVault, "r", 6000n, "0.0.900");
+    expect(locks.map((t) => t.to)).toEqual(["0.0.900", "0.0.900"]);
+    const pay = planSettlement(withVault, "r", 6000n, true, "0.0.900");
+    const pen = planSettlement(withVault, "r", 6000n, false, "0.0.900");
+    expect(needsApproval(pay, 5000n, "0.0.900")).toBe(true);
+    expect(needsApproval(pen, 5000n, "0.0.900")).toBe(true);
+    expect(needsApproval(planSettlement(withVault, "r", 100n, true), 5000n, "0.0.900")).toBe(false);
   });
 });

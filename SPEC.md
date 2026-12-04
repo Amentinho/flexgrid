@@ -78,7 +78,7 @@ Libraries: `@hiero-ledger/sdk` ✅, `@hashgraph/hedera-agent-kit` + `@hashgraph/
 
 The escrow account's key is held by the settlement service, the same trusted party that runs the meter simulator. That trust is stated openly in the README. Every transfer's transaction id is written into the matching HCS event, so HashScan and the HCS log cross-reference.
 
-**Scheduled transactions (Hedera Schedule Service)** carry the human approval of large payouts, which makes the approval itself on-chain and verifiable. ⚠️ Open design point: for the schedule to wait on the approver, the escrow account's key must need the approver for large amounts. Options: (1) escrow key = 2-of-2 threshold key [settlement, approver], with the app's approver key auto-signing payouts under the threshold; (2) a separate "large payout vault" account with a 2-of-2 key. Decide when building slice (c), after checking the schedule docs/skill. Using the schedule for *every* payout (verifier as the required signer) remains a stretch.
+**Scheduled transactions (Hedera Schedule Service)** carry the human approval of large payouts, which makes the approval itself on-chain and verifiable. Design: a separate **payout vault** account whose key is a 2-of-2 threshold key [settlement key (= escrow key), approver key]. Rounds whose price + bond exceed `APPROVAL_THRESHOLD_FLEX` lock both payment and bond in the vault instead of escrow. On release (settle or penalty), the settlement service creates a `ScheduleCreate` for the transfer and signs it; the network keeps it pending until the approver's `ScheduleSign`, then executes it. The settlement key alone gets `INVALID_SIGNATURE` on the vault. Small rounds keep the plain escrow path. Verified on testnet with `npm run smoke:approval`. In the demo the approver key sits server-side behind the admin token; in production it would be the approver's own wallet.
 
 **Agent Kit policies as guardrails on the money path:** each load agent posts its bond through the Agent Kit `transfer_fungible_token` tool. Custom `AbstractPolicy` subclasses block any transfer whose recipient isn't the escrow account or whose amount exceeds the mandate's max bond, alongside the built-in `MaxRecipientsPolicy(1)`. An Agent Kit hook mirrors each tool call into the HCS log. Verified: the transfer tool extends `BaseTransactionTool` (a `BaseTool`), so policies fire; a blocked call returns an ERROR result and nothing is signed.
 
@@ -177,7 +177,8 @@ Findings: official deployments on Sepolia (plus other testnets/mainnets per the 
 - [x] Feasibility models per load (mandate never broken) — tests
 - [x] LLM decision (Anthropic SDK, Claude Opus 5.5 structured output, low effort) + guardrails + fallback — tests for guardrails
 - [x] Load agent bond deposit through Agent Kit token tool, guarded by custom policies (escrow-only recipient, max bond) + HCS hook — verified on testnet (`npm run smoke:bond`)
-- [ ] Grid agent need posting + human approval of large payouts via scheduled transaction (`ScheduleCreate` / `ScheduleSign`)
+- [x] Grid agent need planning (`planNeed`) + human approval of large payouts via scheduled transaction from a 2-of-2 vault (`ScheduleCreate` / `ScheduleSign`) — verified on testnet
+- [ ] End-to-end testnet round: grid need → agent bids → auction → locks → simulated meter → settle/penalty/approval, all logged
 **(d) ENS**
 - [ ] Register parent on ENSv2 Sepolia; UserRegistry subtree; 5 subnames
 - [ ] Per-agent PermissionedResolver + records; EAC grant to agent keys

@@ -12,7 +12,8 @@
     "bootstrap": "tsx scripts/bootstrap-hedera.ts",
     "smoke:hedera": "tsx scripts/smoke-hedera.ts",
     "sim": "tsx scripts/simulate-rounds.ts",
-    "smoke:bond": "tsx scripts/smoke-bond.ts"
+    "smoke:bond": "tsx scripts/smoke-bond.ts",
+    "smoke:approval": "tsx scripts/smoke-approval.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",

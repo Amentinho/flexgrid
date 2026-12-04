@@ -3,6 +3,8 @@
  *   - ECDSA accounts for the grid, the escrow and each load agent (unlimited auto token association)
  *   - the FLEX fungible HTS token (treasury = grid) and a starting FLEX float for each agent's bonds
  *   - the HCS audit topic (submit key = operator, so only the market writes; anyone reads)
+ *   - the payout vault: a 2-of-2 key (settlement key + human approver key), so large payouts
+ *     only move once the approver signs the scheduled transfer
  *
  * Reads HEDERA_OPERATOR_ID / HEDERA_OPERATOR_KEY from .env. Skips anything already present
  * in .env, so it is safe to re-run. Writes the new values to .env.bootstrap (gitignored);
@@ -14,6 +16,7 @@ import {
   AccountCreateTransaction,
   AccountId,
   Hbar,
+  KeyList,
   PrivateKey,
   TokenCreateTransaction,
   TokenSupplyType,
@@ -136,6 +139,21 @@ async function main() {
     out.HCS_TOPIC_ID = topicId;
     console.log(`Topic: ${topicId}`);
   } else console.log(`Topic: ${process.env.HCS_TOPIC_ID} (existing)`);
+
+  // 5. Payout vault (2-of-2: settlement = escrow key, approver = a separate key)
+  if (!process.env.VAULT_ACCOUNT_ID) {
+    const settlement = process.env.ESCROW_KEY ? parseKey(process.env.ESCROW_KEY) : parseKey(out.ESCROW_KEY);
+    const approver = process.env.APPROVER_KEY ? parseKey(process.env.APPROVER_KEY) : PrivateKey.generateECDSA();
+    const resp = await new AccountCreateTransaction()
+      .setKeyWithoutAlias(new KeyList([settlement.publicKey, approver.publicKey], 2))
+      .setInitialBalance(new Hbar(1))
+      .setMaxAutomaticTokenAssociations(-1)
+      .setAccountMemo("flexgrid payout vault (2-of-2)")
+      .execute(op);
+    out.VAULT_ACCOUNT_ID = (await resp.getReceipt(op)).accountId!.toString();
+    if (!process.env.APPROVER_KEY) out.APPROVER_KEY = approver.toStringRaw();
+    console.log(`Vault: ${out.VAULT_ACCOUNT_ID} (2-of-2 settlement + approver)`);
+  } else console.log(`Vault: ${process.env.VAULT_ACCOUNT_ID} (existing)`);
 
   const lines = Object.entries(out).map(([k, v]) => `${k}=${k === "AGENT_KEYS_JSON" ? `'${v}'` : v}`);
   if (lines.length) {

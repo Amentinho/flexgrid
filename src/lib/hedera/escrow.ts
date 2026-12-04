@@ -50,26 +50,36 @@ export interface Parties {
   grid: string;
   escrow: string;
   agent: string; // the winning load agent's Hedera account
+  vault?: string; // 2-of-2 payout vault for large rounds (settlement + human approver)
 }
 
-export function planLocks(p: Parties, round: string, priceUnits: bigint): Transfer[] {
+/** Large rounds are held in the vault from the start, so their release needs the approver's signature. */
+export function holderFor(p: Parties, priceUnits: bigint, thresholdUnits: bigint): string {
+  return p.vault && priceUnits + bondFor(priceUnits) > thresholdUnits ? p.vault : p.escrow;
+}
+
+export function planLocks(p: Parties, round: string, priceUnits: bigint, holder = p.escrow): Transfer[] {
   const bond = bondFor(priceUnits);
   return [
-    { from: p.grid, to: p.escrow, units: priceUnits, kind: "payment-lock", memo: `flexgrid ${round} pay-lock` },
-    { from: p.agent, to: p.escrow, units: bond, kind: "bond-lock", memo: `flexgrid ${round} bond-lock` },
+    { from: p.grid, to: holder, units: priceUnits, kind: "payment-lock", memo: `flexgrid ${round} pay-lock` },
+    { from: p.agent, to: holder, units: bond, kind: "bond-lock", memo: `flexgrid ${round} bond-lock` },
   ];
 }
 
-/** Release after verification: one transfer out of escrow, to the agent if verified, else to the grid. */
-export function planSettlement(p: Parties, round: string, priceUnits: bigint, verified: boolean): Transfer {
+/** Release after verification: one transfer out of the holder, to the agent if verified, else to the grid. */
+export function planSettlement(p: Parties, round: string, priceUnits: bigint, verified: boolean, holder = p.escrow): Transfer {
   const total = priceUnits + bondFor(priceUnits);
   return verified
-    ? { from: p.escrow, to: p.agent, units: total, kind: "settle", memo: `flexgrid ${round} settle` }
-    : { from: p.escrow, to: p.grid, units: total, kind: "penalty", memo: `flexgrid ${round} penalty` };
+    ? { from: holder, to: p.agent, units: total, kind: "settle", memo: `flexgrid ${round} settle` }
+    : { from: holder, to: p.grid, units: total, kind: "penalty", memo: `flexgrid ${round} penalty` };
 }
 
-/** Payouts above this need a human approval in the UI before escrow releases them. */
-export function needsApproval(t: Transfer, thresholdUnits: bigint): boolean {
+/**
+ * Does this release need the human approver? With a vault configured: anything leaving the vault
+ * (the 2-of-2 key requires it on-chain). Without one: large payouts to agents, enforced by the app only.
+ */
+export function needsApproval(t: Transfer, thresholdUnits: bigint, vault?: string): boolean {
+  if (vault) return t.from === vault;
   return t.kind === "settle" && t.units > thresholdUnits;
 }
 
