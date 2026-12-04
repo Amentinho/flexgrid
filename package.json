@@ -10,7 +10,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "bootstrap": "tsx scripts/bootstrap-hedera.ts",
-    "smoke:hedera": "tsx scripts/smoke-hedera.ts"
+    "smoke:hedera": "tsx scripts/smoke-hedera.ts",
+    "sim": "tsx scripts/simulate-rounds.ts"
   },
   "dependencies": {
     "@hiero-ledger/sdk": "^2.91.0",
