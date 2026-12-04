@@ -48,3 +48,10 @@ Note on method: the `hedera-docs` MCP server was **not connected** in the sessio
 - **Hedera:** not mentioned anywhere. Account mint costs ~16.16M gas via an EIP-1167 clone factory; Hedera EVM's per-transaction gas limit is believed to be below that (unverified) and there is no official factory there → **not feasible on Hedera without self-deploying, which would not use official addresses.**
 - **Governed account:** SecureOwnable + RuntimeRBAC + GuardController. Time lock 1–90 days (so the "time-lock review" path cannot complete within a demo; the allowed path must be the meta-tx/role path). Allowlists per function selector ("allowed recipients/payees/contracts"); empty list allows nothing. No per-transaction spending cap documented.
 - **Builder Feedback Form:** URL not found in the docs; support page points to GitHub Issues/Discussions.
+
+## Hedera Agent Kit: docs vs installed package (v4.2.0)
+Checked the JS hooks-and-policies page against the code in `node_modules/@hashgraph/hedera-agent-kit`:
+- Tool method names carry a `_tool` suffix in the package (`transfer_fungible_token_tool`); the docs examples use `transfer_hbar`, `delete_account`. Use the exported constants (`TRANSFER_FUNGIBLE_TOKEN_TOOL`).
+- `MaxRecipientsPolicy` already covers `transfer_fungible_token_tool` by default in the package; the docs list omits it.
+- `AbstractPolicy.shouldBlock*` take `(params, method)` in the package; the docs example shows `(context, params, method)`. `AbstractPolicy` is exported from the package root, not from `/policies`.
+- A blocked policy makes the tool return `{ raw: { status: "ERROR", error } }`; it does not throw to the caller. `HcsAuditTrailHook` logs only calls that complete (blocked calls never reach the post-execution hook), so FLEXGRID logs its own `guardrail` events for blocks.

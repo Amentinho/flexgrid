@@ -11,10 +11,12 @@
     "typecheck": "tsc --noEmit",
     "bootstrap": "tsx scripts/bootstrap-hedera.ts",
     "smoke:hedera": "tsx scripts/smoke-hedera.ts",
-    "sim": "tsx scripts/simulate-rounds.ts"
+    "sim": "tsx scripts/simulate-rounds.ts",
+    "smoke:bond": "tsx scripts/smoke-bond.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
+    "@hashgraph/hedera-agent-kit": "^4.2.0",
     "@hiero-ledger/sdk": "^2.91.0",
     "next": "^16.5.0",
     "react": "^19.3.1",

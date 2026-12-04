@@ -80,7 +80,7 @@ The escrow account's key is held by the settlement service, the same trusted par
 
 **Scheduled transactions (Hedera Schedule Service)** carry the human approval of large payouts, which makes the approval itself on-chain and verifiable. ⚠️ Open design point: for the schedule to wait on the approver, the escrow account's key must need the approver for large amounts. Options: (1) escrow key = 2-of-2 threshold key [settlement, approver], with the app's approver key auto-signing payouts under the threshold; (2) a separate "large payout vault" account with a 2-of-2 key. Decide when building slice (c), after checking the schedule docs/skill. Using the schedule for *every* payout (verifier as the required signer) remains a stretch.
 
-**Agent Kit policies as guardrails on the money path:** each load agent posts its bond through the Agent Kit `transfer_fungible_token` tool. Custom `AbstractPolicy` subclasses block any transfer whose recipient isn't the escrow account or whose amount exceeds the mandate's max bond, alongside the built-in `MaxRecipientsPolicy(1)`. An Agent Kit hook mirrors each tool call into the HCS log. ⚠️ Policies fire only for tools that extend `BaseTool`; verify this for the transfer tool.
+**Agent Kit policies as guardrails on the money path:** each load agent posts its bond through the Agent Kit `transfer_fungible_token` tool. Custom `AbstractPolicy` subclasses block any transfer whose recipient isn't the escrow account or whose amount exceeds the mandate's max bond, alongside the built-in `MaxRecipientsPolicy(1)`. An Agent Kit hook mirrors each tool call into the HCS log. Verified: the transfer tool extends `BaseTransactionTool` (a `BaseTool`), so policies fire; a blocked call returns an ERROR result and nothing is signed.
 
 **Agent → Hedera account:** each agent gets an **ECDSA (secp256k1)** Hedera account with `maxAutoAssociations = -1` (or an explicit `TokenAssociateTransaction`). The **same key** controls the agent's Sepolia address, so one key gives the agent an identity on both chains, and ENS records can point at it.
 
@@ -173,10 +173,10 @@ Findings: official deployments on Sepolia (plus other testnets/mainnets per the 
 - [x] Verification + penalty + prune counter — tests
 - [x] Round resolver (sim → verify → escrow plan → prune → HCS events) + offline preview `npm run sim`
 **(c) Agents**
-- [ ] Live data clients (carbon fw48h, Open-Meteo) + fixtures fallback
-- [ ] Feasibility models per load (mandate never broken) — tests
-- [ ] LLM decision (AI SDK, structured output) + guardrails + fallback — tests for guardrails
-- [ ] Load agent bond deposit through Agent Kit token tool, guarded by custom policies (escrow-only recipient, max bond) + HCS hook
+- [x] Live data clients (carbon fw48h, Open-Meteo) + fixtures fallback
+- [x] Feasibility models per load (mandate never broken) — tests
+- [x] LLM decision (Anthropic SDK, Claude Opus 5.5 structured output, low effort) + guardrails + fallback — tests for guardrails
+- [x] Load agent bond deposit through Agent Kit token tool, guarded by custom policies (escrow-only recipient, max bond) + HCS hook — verified on testnet (`npm run smoke:bond`)
 - [ ] Grid agent need posting + human approval of large payouts via scheduled transaction (`ScheduleCreate` / `ScheduleSign`)
 **(d) ENS**
 - [ ] Register parent on ENSv2 Sepolia; UserRegistry subtree; 5 subnames
