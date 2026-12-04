@@ -1,0 +1,199 @@
+{
+ "note": "Recorded Open-Meteo hourly forecast for London (51.51,-0.13). Hours are offsets from the first value; the loader rebases them onto the current time.",
+ "latitude": 51.51,
+ "longitude": -0.13,
+ "hours": [
+  {
+   "offsetH": 0,
+   "tempC": 10.7
+  },
+  {
+   "offsetH": 1,
+   "tempC": 10.9
+  },
+  {
+   "offsetH": 2,
+   "tempC": 10.8
+  },
+  {
+   "offsetH": 3,
+   "tempC": 11.0
+  },
+  {
+   "offsetH": 4,
+   "tempC": 10.9
+  },
+  {
+   "offsetH": 5,
+   "tempC": 10.9
+  },
+  {
+   "offsetH": 6,
+   "tempC": 10.7
+  },
+  {
+   "offsetH": 7,
+   "tempC": 10.7
+  },
+  {
+   "offsetH": 8,
+   "tempC": 10.8
+  },
+  {
+   "offsetH": 9,
+   "tempC": 10.8
+  },
+  {
+   "offsetH": 10,
+   "tempC": 10.8
+  },
+  {
+   "offsetH": 11,
+   "tempC": 10.9
+  },
+  {
+   "offsetH": 12,
+   "tempC": 11.1
+  },
+  {
+   "offsetH": 13,
+   "tempC": 11.5
+  },
+  {
+   "offsetH": 14,
+   "tempC": 11.7
+  },
+  {
+   "offsetH": 15,
+   "tempC": 11.7
+  },
+  {
+   "offsetH": 16,
+   "tempC": 11.5
+  },
+  {
+   "offsetH": 17,
+   "tempC": 11.6
+  },
+  {
+   "offsetH": 18,
+   "tempC": 11.5
+  },
+  {
+   "offsetH": 19,
+   "tempC": 11.4
+  },
+  {
+   "offsetH": 20,
+   "tempC": 11.2
+  },
+  {
+   "offsetH": 21,
+   "tempC": 10.8
+  },
+  {
+   "offsetH": 22,
+   "tempC": 10.6
+  },
+  {
+   "offsetH": 23,
+   "tempC": 10.7
+  },
+  {
+   "offsetH": 24,
+   "tempC": 10.5
+  },
+  {
+   "offsetH": 25,
+   "tempC": 10.4
+  },
+  {
+   "offsetH": 26,
+   "tempC": 10.2
+  },
+  {
+   "offsetH": 27,
+   "tempC": 10.2
+  },
+  {
+   "offsetH": 28,
+   "tempC": 9.9
+  },
+  {
+   "offsetH": 29,
+   "tempC": 9.4
+  },
+  {
+   "offsetH": 30,
+   "tempC": 9.4
+  },
+  {
+   "offsetH": 31,
+   "tempC": 9.4
+  },
+  {
+   "offsetH": 32,
+   "tempC": 9.2
+  },
+  {
+   "offsetH": 33,
+   "tempC": 9.1
+  },
+  {
+   "offsetH": 34,
+   "tempC": 9.3
+  },
+  {
+   "offsetH": 35,
+   "tempC": 9.7
+  },
+  {
+   "offsetH": 36,
+   "tempC": 10.2
+  },
+  {
+   "offsetH": 37,
+   "tempC": 10.5
+  },
+  {
+   "offsetH": 38,
+   "tempC": 10.8
+  },
+  {
+   "offsetH": 39,
+   "tempC": 11.0
+  },
+  {
+   "offsetH": 40,
+   "tempC": 10.9
+  },
+  {
+   "offsetH": 41,
+   "tempC": 10.6
+  },
+  {
+   "offsetH": 42,
+   "tempC": 10.3
+  },
+  {
+   "offsetH": 43,
+   "tempC": 9.8
+  },
+  {
+   "offsetH": 44,
+   "tempC": 9.4
+  },
+  {
+   "offsetH": 45,
+   "tempC": 9.0
+  },
+  {
+   "offsetH": 46,
+   "tempC": 8.6
+  },
+  {
+   "offsetH": 47,
+   "tempC": 9.0
+  }
+ ]
+}

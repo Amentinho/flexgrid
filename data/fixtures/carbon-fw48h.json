@@ -1,0 +1,486 @@
+{
+ "note": "Recorded UK Carbon Intensity API 48h forecast (api.carbonintensity.org.uk, by NESO). Times are minutes from the first period; the loader rebases them onto the current time.",
+ "periodMinutes": 30,
+ "periods": [
+  {
+   "offsetMin": 0,
+   "forecast": 236,
+   "index": "very high"
+  },
+  {
+   "offsetMin": 30,
+   "forecast": 231,
+   "index": "very high"
+  },
+  {
+   "offsetMin": 60,
+   "forecast": 229,
+   "index": "high"
+  },
+  {
+   "offsetMin": 90,
+   "forecast": 225,
+   "index": "high"
+  },
+  {
+   "offsetMin": 120,
+   "forecast": 220,
+   "index": "high"
+  },
+  {
+   "offsetMin": 150,
+   "forecast": 214,
+   "index": "high"
+  },
+  {
+   "offsetMin": 180,
+   "forecast": 210,
+   "index": "high"
+  },
+  {
+   "offsetMin": 210,
+   "forecast": 201,
+   "index": "high"
+  },
+  {
+   "offsetMin": 240,
+   "forecast": 191,
+   "index": "high"
+  },
+  {
+   "offsetMin": 270,
+   "forecast": 182,
+   "index": "high"
+  },
+  {
+   "offsetMin": 300,
+   "forecast": 174,
+   "index": "high"
+  },
+  {
+   "offsetMin": 330,
+   "forecast": 164,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 360,
+   "forecast": 148,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 390,
+   "forecast": 133,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 420,
+   "forecast": 126,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 450,
+   "forecast": 118,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 480,
+   "forecast": 113,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 510,
+   "forecast": 105,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 540,
+   "forecast": 97,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 570,
+   "forecast": 90,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 600,
+   "forecast": 85,
+   "index": "low"
+  },
+  {
+   "offsetMin": 630,
+   "forecast": 84,
+   "index": "low"
+  },
+  {
+   "offsetMin": 660,
+   "forecast": 84,
+   "index": "low"
+  },
+  {
+   "offsetMin": 690,
+   "forecast": 85,
+   "index": "low"
+  },
+  {
+   "offsetMin": 720,
+   "forecast": 86,
+   "index": "low"
+  },
+  {
+   "offsetMin": 750,
+   "forecast": 87,
+   "index": "low"
+  },
+  {
+   "offsetMin": 780,
+   "forecast": 89,
+   "index": "low"
+  },
+  {
+   "offsetMin": 810,
+   "forecast": 95,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 840,
+   "forecast": 100,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 870,
+   "forecast": 114,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 900,
+   "forecast": 124,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 930,
+   "forecast": 133,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 960,
+   "forecast": 140,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 990,
+   "forecast": 142,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 1020,
+   "forecast": 142,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 1050,
+   "forecast": 142,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 1080,
+   "forecast": 146,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 1110,
+   "forecast": 148,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 1140,
+   "forecast": 150,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 1170,
+   "forecast": 153,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 1200,
+   "forecast": 157,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 1230,
+   "forecast": 162,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 1260,
+   "forecast": 170,
+   "index": "high"
+  },
+  {
+   "offsetMin": 1290,
+   "forecast": 175,
+   "index": "high"
+  },
+  {
+   "offsetMin": 1320,
+   "forecast": 181,
+   "index": "high"
+  },
+  {
+   "offsetMin": 1350,
+   "forecast": 186,
+   "index": "high"
+  },
+  {
+   "offsetMin": 1380,
+   "forecast": 190,
+   "index": "high"
+  },
+  {
+   "offsetMin": 1410,
+   "forecast": 194,
+   "index": "high"
+  },
+  {
+   "offsetMin": 1440,
+   "forecast": 198,
+   "index": "high"
+  },
+  {
+   "offsetMin": 1470,
+   "forecast": 199,
+   "index": "high"
+  },
+  {
+   "offsetMin": 1500,
+   "forecast": 201,
+   "index": "high"
+  },
+  {
+   "offsetMin": 1530,
+   "forecast": 202,
+   "index": "high"
+  },
+  {
+   "offsetMin": 1560,
+   "forecast": 202,
+   "index": "high"
+  },
+  {
+   "offsetMin": 1590,
+   "forecast": 203,
+   "index": "high"
+  },
+  {
+   "offsetMin": 1620,
+   "forecast": 202,
+   "index": "high"
+  },
+  {
+   "offsetMin": 1650,
+   "forecast": 199,
+   "index": "high"
+  },
+  {
+   "offsetMin": 1680,
+   "forecast": 197,
+   "index": "high"
+  },
+  {
+   "offsetMin": 1710,
+   "forecast": 193,
+   "index": "high"
+  },
+  {
+   "offsetMin": 1740,
+   "forecast": 192,
+   "index": "high"
+  },
+  {
+   "offsetMin": 1770,
+   "forecast": 188,
+   "index": "high"
+  },
+  {
+   "offsetMin": 1800,
+   "forecast": 185,
+   "index": "high"
+  },
+  {
+   "offsetMin": 1830,
+   "forecast": 184,
+   "index": "high"
+  },
+  {
+   "offsetMin": 1860,
+   "forecast": 182,
+   "index": "high"
+  },
+  {
+   "offsetMin": 1890,
+   "forecast": 178,
+   "index": "high"
+  },
+  {
+   "offsetMin": 1920,
+   "forecast": 179,
+   "index": "high"
+  },
+  {
+   "offsetMin": 1950,
+   "forecast": 173,
+   "index": "high"
+  },
+  {
+   "offsetMin": 1980,
+   "forecast": 169,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 2010,
+   "forecast": 161,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 2040,
+   "forecast": 151,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 2070,
+   "forecast": 148,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 2100,
+   "forecast": 144,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 2130,
+   "forecast": 142,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 2160,
+   "forecast": 145,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 2190,
+   "forecast": 144,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 2220,
+   "forecast": 146,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 2250,
+   "forecast": 146,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 2280,
+   "forecast": 154,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 2310,
+   "forecast": 154,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 2340,
+   "forecast": 159,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 2370,
+   "forecast": 169,
+   "index": "moderate"
+  },
+  {
+   "offsetMin": 2400,
+   "forecast": 172,
+   "index": "high"
+  },
+  {
+   "offsetMin": 2430,
+   "forecast": 173,
+   "index": "high"
+  },
+  {
+   "offsetMin": 2460,
+   "forecast": 174,
+   "index": "high"
+  },
+  {
+   "offsetMin": 2490,
+   "forecast": 175,
+   "index": "high"
+  },
+  {
+   "offsetMin": 2520,
+   "forecast": 174,
+   "index": "high"
+  },
+  {
+   "offsetMin": 2550,
+   "forecast": 178,
+   "index": "high"
+  },
+  {
+   "offsetMin": 2580,
+   "forecast": 179,
+   "index": "high"
+  },
+  {
+   "offsetMin": 2610,
+   "forecast": 180,
+   "index": "high"
+  },
+  {
+   "offsetMin": 2640,
+   "forecast": 181,
+   "index": "high"
+  },
+  {
+   "offsetMin": 2670,
+   "forecast": 186,
+   "index": "high"
+  },
+  {
+   "offsetMin": 2700,
+   "forecast": 187,
+   "index": "high"
+  },
+  {
+   "offsetMin": 2730,
+   "forecast": 190,
+   "index": "high"
+  },
+  {
+   "offsetMin": 2760,
+   "forecast": 190,
+   "index": "high"
+  },
+  {
+   "offsetMin": 2790,
+   "forecast": 190,
+   "index": "high"
+  },
+  {
+   "offsetMin": 2820,
+   "forecast": 192,
+   "index": "high"
+  },
+  {
+   "offsetMin": 2850,
+   "forecast": 191,
+   "index": "high"
+  }
+ ]
+}
