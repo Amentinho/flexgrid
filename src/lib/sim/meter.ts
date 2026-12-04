@@ -39,6 +39,8 @@ export interface MeterReading {
   beforeKWh: number;
   /** Energy actually metered in the window (kWh). */
   afterKWh: number;
+  /** What happened during the window, in plain words (device simulator only). */
+  cause?: string;
 }
 
 const round3 = (x: number) => Math.round(x * 1000) / 1000;

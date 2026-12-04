@@ -1,5 +1,6 @@
 import { dirtiestWindow, type CarbonForecast, type Window } from "../data/carbon";
 import { toUnits } from "../hedera/escrow";
+import { describeGrid, forecastMeanMW, type GridSnapshot } from "../data/elexon";
 
 /**
  * Grid agent planning: find the dirtiest upcoming window and decide how much
@@ -43,20 +44,57 @@ export function clampNeed(kW: number, capFlex: number, limits: GridLimits): { kW
   };
 }
 
-export function planNeed(forecast: CarbonForecast, now = new Date(), limits = DEFAULT_GRID_LIMITS): NeedPlan | null {
+/** How the live grid state scales the carbon-based need. All factors are bounded. */
+export interface GridFactors {
+  demand: number; // window demand vs the next-24h average
+  price: number; // system imbalance price stress
+  frequency: number; // live frequency deviation, only for windows starting soon
+  notes: string[];
+}
+
+const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
+
+export function gridFactors(g: GridSnapshot, start: Date, end: Date, now: Date): GridFactors {
+  const notes: string[] = [];
+  const horizon = g.forecast.points.filter((p) => p.start >= now && p.start.getTime() < now.getTime() + 24 * 3_600_000);
+  const avg = horizon.length ? horizon.reduce((s, p) => s + p.mw, 0) / horizon.length : null;
+  const inWin = forecastMeanMW(g.forecast.points, start, end);
+  let demand = 1;
+  if (avg && inWin) {
+    demand = r2(clamp(inWin / avg, 0.85, 1.2));
+    notes.push(`window demand ${(inWin / 1000).toFixed(1)} GW vs ${(avg / 1000).toFixed(1)} GW average`);
+  }
+  // GB imbalance prices sit around £50–150/MWh; scarcity pushes them far higher.
+  const price = r2(clamp(1 + (g.price.gbpPerMWh - 100) / 500, 0.9, 1.3));
+  notes.push(`imbalance price £${Math.round(g.price.gbpPerMWh)}/MWh`);
+  let frequency = 1;
+  const soon = start.getTime() - now.getTime() <= 2 * 3_600_000;
+  if (soon && g.frequency.hz < 49.9) {
+    frequency = 1.1; // generation is short right now
+    notes.push(`frequency low at ${g.frequency.hz.toFixed(2)} Hz`);
+  }
+  return { demand, price, frequency, notes };
+}
+
+export function planNeed(forecast: CarbonForecast, now = new Date(), limits = DEFAULT_GRID_LIMITS, grid?: GridSnapshot): NeedPlan | null {
   const w = dirtiestWindow(forecast.periods, limits.hours, limits.lookaheadHours, now);
   if (!w) return null;
   const bandKW = BAND_KW[w.peakIndex];
   if (!bandKW) return null; // low or very low carbon: nothing to buy
-  const pricePerKWh = priceForIntensity(w.avgGPerKWh);
-  const { kW, capFlex } = clampNeed(bandKW, bandKW * limits.hours * pricePerKWh, limits);
+  const f = grid ? gridFactors(grid, w.start, w.end, now) : { demand: 1, price: 1, frequency: 1, notes: [] };
+  const pricePerKWh = r2(Math.min(2.5, priceForIntensity(w.avgGPerKWh) * f.price));
+  const { kW, capFlex } = clampNeed(bandKW * f.demand * f.frequency, bandKW * f.demand * f.frequency * limits.hours * pricePerKWh, limits);
   const source = forecast.source === "live" ? "live" : "recorded";
+  const gridText = grid ? `; ${describeGrid(grid)}` : "";
   return {
     window: w,
     kW,
     capUnits: toUnits(capFlex.toFixed(2)),
     pricePerKWh,
-    signal: `carbon ${w.avgGPerKWh} g/kWh ${w.peakIndex} (${source})`,
-    why: `Dirtiest ${limits.hours} h in the next ${limits.lookaheadHours} h averages ${w.avgGPerKWh} gCO2/kWh (${w.peakIndex}). Buying ${kW} kW of reduction at up to ${pricePerKWh} FLEX/kWh.`,
+    signal: `carbon ${w.avgGPerKWh} g/kWh ${w.peakIndex} (${source})${gridText}`,
+    why:
+      `Dirtiest ${limits.hours} h in the next ${limits.lookaheadHours} h averages ${w.avgGPerKWh} gCO2/kWh (${w.peakIndex}).` +
+      (f.notes.length ? ` Grid: ${f.notes.join("; ")}.` : "") +
+      ` Buying ${kW} kW of reduction at up to ${pricePerKWh} FLEX/kWh.`,
   };
 }

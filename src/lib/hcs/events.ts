@@ -78,6 +78,7 @@ export const readingEvent = z.object({
   source: z.literal("simulated-meter"),
   beforeKWh: z.number(),
   afterKWh: z.number(),
+  cause: z.string().max(160).optional(),
 });
 
 export const verifyEvent = z.object({

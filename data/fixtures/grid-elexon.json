@@ -1,0 +1,200 @@
+{
+ "note": "Recorded GB grid state from the Elexon BMRS API (Insights Solution), stored as offsets so it carries no dates. Used only when the live API is unreachable. Source: Elexon BMRS.",
+ "frequencyHz": 50.017,
+ "demandMW": 41815,
+ "systemPriceGBPperMWh": 354.54,
+ "forecast": [
+  {
+   "offsetMin": 0,
+   "mw": 38966
+  },
+  {
+   "offsetMin": 30,
+   "mw": 38309
+  },
+  {
+   "offsetMin": 60,
+   "mw": 37635
+  },
+  {
+   "offsetMin": 90,
+   "mw": 36612
+  },
+  {
+   "offsetMin": 120,
+   "mw": 35774
+  },
+  {
+   "offsetMin": 150,
+   "mw": 34700
+  },
+  {
+   "offsetMin": 180,
+   "mw": 33127
+  },
+  {
+   "offsetMin": 210,
+   "mw": 32468
+  },
+  {
+   "offsetMin": 240,
+   "mw": 31621
+  },
+  {
+   "offsetMin": 270,
+   "mw": 30154
+  },
+  {
+   "offsetMin": 300,
+   "mw": 29264
+  },
+  {
+   "offsetMin": 330,
+   "mw": 28000
+  },
+  {
+   "offsetMin": 360,
+   "mw": 27720
+  },
+  {
+   "offsetMin": 390,
+   "mw": 28620
+  },
+  {
+   "offsetMin": 420,
+   "mw": 27916
+  },
+  {
+   "offsetMin": 450,
+   "mw": 26985
+  },
+  {
+   "offsetMin": 480,
+   "mw": 26513
+  },
+  {
+   "offsetMin": 510,
+   "mw": 25621
+  },
+  {
+   "offsetMin": 540,
+   "mw": 24748
+  },
+  {
+   "offsetMin": 570,
+   "mw": 24064
+  },
+  {
+   "offsetMin": 600,
+   "mw": 23477
+  },
+  {
+   "offsetMin": 630,
+   "mw": 23010
+  },
+  {
+   "offsetMin": 660,
+   "mw": 23453
+  },
+  {
+   "offsetMin": 690,
+   "mw": 23361
+  },
+  {
+   "offsetMin": 720,
+   "mw": 24457
+  },
+  {
+   "offsetMin": 750,
+   "mw": 25256
+  },
+  {
+   "offsetMin": 780,
+   "mw": 26901
+  },
+  {
+   "offsetMin": 810,
+   "mw": 28010
+  },
+  {
+   "offsetMin": 840,
+   "mw": 29803
+  },
+  {
+   "offsetMin": 870,
+   "mw": 30805
+  },
+  {
+   "offsetMin": 900,
+   "mw": 31937
+  },
+  {
+   "offsetMin": 930,
+   "mw": 32222
+  },
+  {
+   "offsetMin": 960,
+   "mw": 32386
+  },
+  {
+   "offsetMin": 990,
+   "mw": 32432
+  },
+  {
+   "offsetMin": 1020,
+   "mw": 32531
+  },
+  {
+   "offsetMin": 1050,
+   "mw": 32590
+  },
+  {
+   "offsetMin": 1080,
+   "mw": 32810
+  },
+  {
+   "offsetMin": 1110,
+   "mw": 32723
+  },
+  {
+   "offsetMin": 1140,
+   "mw": 32782
+  },
+  {
+   "offsetMin": 1170,
+   "mw": 32749
+  },
+  {
+   "offsetMin": 1200,
+   "mw": 32660
+  },
+  {
+   "offsetMin": 1230,
+   "mw": 33147
+  },
+  {
+   "offsetMin": 1260,
+   "mw": 33599
+  },
+  {
+   "offsetMin": 1290,
+   "mw": 34387
+  },
+  {
+   "offsetMin": 1320,
+   "mw": 36111
+  },
+  {
+   "offsetMin": 1350,
+   "mw": 36899
+  },
+  {
+   "offsetMin": 1380,
+   "mw": 37490
+  },
+  {
+   "offsetMin": 1410,
+   "mw": 37417
+  }
+ ]
+}

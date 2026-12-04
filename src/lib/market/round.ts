@@ -5,6 +5,8 @@ import { assessFeasibility } from "../agents/feasibility";
 import { FLEET } from "../agents/fleet";
 import { planNeed, type NeedPlan } from "../agents/grid";
 import { getCarbonForecast, recordedCarbon } from "../data/carbon";
+import { getGridSnapshot } from "../data/elexon";
+import { simulateDeviceDelivery } from "../sim/devices";
 import { getWeather, meanTemp } from "../data/weather";
 import type { FlexEvent } from "../hcs/events";
 import { logEvent } from "../hcs/logger";
@@ -81,11 +83,12 @@ export async function runRound(d: RoundDeps): Promise<RoundSummary> {
     const state = marketState((await readTopicEvents(mirror, cfg.topicId)).map((e) => e.event));
 
     // 1. Grid agent plans the need from live carbon data.
-    let carbon = await getCarbonForecast({ now });
-    let need = planNeed(carbon, now);
+    const [carbonLive, grid] = await Promise.all([getCarbonForecast({ now }), getGridSnapshot({ now })]);
+    let carbon = carbonLive;
+    let need = planNeed(carbon, now, undefined, grid);
     if (!need && d.forceNeed) {
       carbon = { source: "recorded", periods: recordedCarbon(now) };
-      need = planNeed(carbon, now);
+      need = planNeed(carbon, now, undefined, grid);
     }
     summary.need = need;
     if (!need) {
@@ -179,13 +182,14 @@ export async function runRound(d: RoundDeps): Promise<RoundSummary> {
         ensName: ens,
         histories: Object.fromEntries(locked.map((w) => [w.agent, state.histories[ens(w.agent)] ?? []])),
         approvalThresholdUnits: d.thresholdUnits,
+        meter: (a) => simulateDeviceDelivery({ seed: a.seed, round: a.round, device: FLEET.find((x) => x.label === a.agent)!, window: win, committedKW: a.committedKW, now }),
       },
       { ...award, winners: locked },
     );
 
     for (const o of outcomes) {
       const v = o.verification;
-      const verdict = `${v.deliveredKWh}/${v.committedKWh} kWh (simulated) -> ${v.ok ? "verified" : "FAILED"}`;
+      const verdict = `${v.deliveredKWh}/${v.committedKWh} kWh (simulated: ${o.reading.cause ?? "profile"}) -> ${v.ok ? "verified" : "FAILED"}`;
       if (!o.needsApproval) {
         const tx = await executeTransfer(escrowC, cfg.tokenId, o.transfer);
         for (const e of o.events(tx)) await log(e);

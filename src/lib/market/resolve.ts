@@ -21,6 +21,8 @@ export interface RoundContext {
   ensName: (agent: string) => string;
   histories: Record<string, History>; // agent label -> past outcomes, oldest first
   approvalThresholdUnits: bigint;
+  /** SIMULATED meter; defaults to the simple profile meter. */
+  meter?: (a: { seed: string | number; round: string; agent: string; committedKW: number; hours: number }) => MeterReading;
 }
 
 export interface Outcome {
@@ -42,7 +44,7 @@ export function resolveRound(ctx: RoundContext, award: Award): Outcome[] {
     const account = ctx.accounts[w.agent];
     if (!account) throw new Error(`no Hedera account for ${w.agent}`);
 
-    const reading = simulateDelivery({ seed: ctx.seed, round: ctx.round, agent: w.agent, committedKW: w.kW, hours: ctx.hours });
+    const reading = (ctx.meter ?? simulateDelivery)({ seed: ctx.seed, round: ctx.round, agent: w.agent, committedKW: w.kW, hours: ctx.hours });
     const verification = verifyDelivery(w.kW, ctx.hours, reading);
     const parties = { grid: ctx.grid, escrow: ctx.escrow, agent: account, vault: ctx.vault };
     const holder = holderFor(parties, w.priceUnits, ctx.approvalThresholdUnits);
@@ -65,7 +67,7 @@ export function resolveRound(ctx: RoundContext, award: Award): Outcome[] {
       standing: st,
       events: (tx: string): FlexEvent[] => {
         const out: FlexEvent[] = [
-          { ...base, t: "reading", source: reading.source, beforeKWh: reading.beforeKWh, afterKWh: reading.afterKWh },
+          { ...base, t: "reading", source: reading.source, beforeKWh: reading.beforeKWh, afterKWh: reading.afterKWh, ...(reading.cause ? { cause: reading.cause.slice(0, 160) } : {}) },
           { ...base, t: "verify", committedKWh: verification.committedKWh, deliveredKWh: verification.deliveredKWh, ok: verification.ok },
           verification.ok
             ? { ...base, t: "settle", paid: fromUnits(w.priceUnits), bondReturned: fromUnits(bondUnits), tx }

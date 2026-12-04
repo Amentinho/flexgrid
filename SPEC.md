@@ -12,6 +12,8 @@ Status of each claim: ✅ verified in docs/npm, ⚠️ not yet verified (must be
             live data (no keys)                       Ethereum Sepolia (ENSv2)
   UK Carbon Intensity fw48h ─┐                 flexgrid.eth (parent, name TBD)
   Open-Meteo temperature ────┤                  ├─ grid.flexgrid.eth
+  Elexon BMRS (Hz, demand,   │
+   demand forecast, price) ──┤
   recorded fixtures (fallback)┘                 ├─ ev.flexgrid.eth       each subname: own
                  │                              ├─ heatpump.flexgrid.eth PermissionedResolver,
                  ▼                              ├─ boiler.flexgrid.eth   agent key holds
@@ -56,7 +58,8 @@ Libraries: `@hiero-ledger/sdk` ✅, `@hashgraph/hedera-agent-kit` + `@hashgraph/
 **Reverse auction (pay-as-bid):** each agent submits at most one bid `{kW, priceTotal}` (all-or-nothing). Winner set = the subset of bids with `Σ kW ≥ need.kW` and minimum `Σ price`, subject to `Σ price ≤ need.cap`. With ≤5 agents this is an exact brute-force over subsets (2ⁿ). Ties: fewer winners, then lower agent id. If no subset covers the need, award the max-kW subset within the cap and mark the need `partially-filled`.
 
 **Delivery and verification (simulated meter):**
-- `sim(seed, roundId, agentId)` produces a baseline profile and an actual profile for the window. A seeded PRNG (mulberry32) makes it deterministic and reproducible from `SIM_SEED`. Each load has a reliability parameter (workshop lowest); delivered kW = committed kW × a factor drawn from its reliability distribution.
+- **Grid state is real:** the grid agent reads live GB data from Elexon BMRS (system frequency, national demand outturn, day-ahead demand forecast, latest system imbalance price; free, no key) next to the carbon forecast. The dirtiest window is still chosen on carbon; the need grows with window demand vs the 24 h average (×0.85–1.2), willingness to pay grows with the imbalance price (×0.9–1.3), and low frequency (< 49.9 Hz) adds 10% for windows starting within 2 h. Each feed falls back on its own to a date-free recording, labelled.
+- **Device delivery is SIMULATED, minute by minute** (`src/lib/sim/devices.ts`), seeded from `SIM_SEED` + round + device: EV owner may need the car early (likelier when charging is tight); heat-pump room cools toward the real outdoor temperature until thermostat/occupant override; water-heater tank cools and a shower (likelier 06–09 and 17–22 UTC) can force a reheat; workshop rush jobs arrive at 45%/h. Shedding stops at the first override. Measured over 2000 rounds for a 1 h evening window: EV ≈ 98%, heat pump ≈ 97–98%, water heater ≈ 84%, workshop ≈ 58% verified. The cause is written into the `reading` event.
 - Each winner posts `before` (baseline kWh) and `after` (metered kWh) readings to HCS, labelled `"source":"simulated-meter"`.
 - **Verified** if `(before − after) ≥ 0.9 × committed kWh`. Otherwise **failed**.
 - Outcome: verified → escrow pays bid price + returns bond. Failed → escrow refunds price to grid, bond is forfeited to grid (the penalty).
