@@ -54,6 +54,7 @@ export async function scheduleRelease(
 }
 
 export interface ScheduleState {
+  scheduledTxId: string | null;
   executed: boolean;
   deleted: boolean;
   expiresAt: Date | null;
@@ -61,26 +62,27 @@ export interface ScheduleState {
 
 export async function scheduleState(client: Client, scheduleId: string): Promise<ScheduleState> {
   const info = await new ScheduleInfoQuery().setScheduleId(ScheduleId.fromString(scheduleId)).execute(client);
-  return { executed: info.executed !== null, deleted: info.deleted !== null, expiresAt: info.expirationTime?.toDate() ?? null };
+  return { scheduledTxId: info.scheduledTransactionId?.toString() ?? null, executed: info.executed !== null, deleted: info.deleted !== null, expiresAt: info.expirationTime?.toDate() ?? null };
 }
 
 export interface ApprovalResult {
   signTxId: string;
+  scheduledTxId: string | null;
   executed: boolean;
   /** Status of the transfer the schedule ran, once executed (e.g. SUCCESS). */
   innerStatus?: string;
 }
 
 /** The approver's signature. If it completes the 2-of-2, the network runs the transfer at once. */
-export async function approveRelease(client: Client, p: Pick<PendingRelease, "scheduleId" | "scheduledTxId">, approverKey: PrivateKey): Promise<ApprovalResult> {
-  const sign = await new ScheduleSignTransaction().setScheduleId(ScheduleId.fromString(p.scheduleId)).freezeWith(client).sign(approverKey);
+export async function approveRelease(client: Client, scheduleId: string, approverKey: PrivateKey): Promise<ApprovalResult> {
+  const sign = await new ScheduleSignTransaction().setScheduleId(ScheduleId.fromString(scheduleId)).freezeWith(client).sign(approverKey);
   const resp = await sign.execute(client);
   await resp.getReceipt(client);
-  const state = await scheduleState(client, p.scheduleId);
+  const state = await scheduleState(client, scheduleId);
   let innerStatus: string | undefined;
-  if (state.executed) {
-    const r = await new TransactionReceiptQuery().setTransactionId(p.scheduledTxId).execute(client);
+  if (state.executed && state.scheduledTxId) {
+    const r = await new TransactionReceiptQuery().setTransactionId(state.scheduledTxId).execute(client);
     innerStatus = r.status.toString();
   }
-  return { signTxId: resp.transactionId.toString(), executed: state.executed, innerStatus };
+  return { signTxId: resp.transactionId.toString(), scheduledTxId: state.scheduledTxId, executed: state.executed, innerStatus };
 }

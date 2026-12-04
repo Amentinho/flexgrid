@@ -1,0 +1,51 @@
+import type { FlexEvent } from "../hcs/events";
+import type { History } from "./verify";
+
+/**
+ * The market keeps no database: everything the next round needs is rebuilt from the
+ * public HCS log, so anyone reading the topic can reproduce it.
+ */
+
+export interface MarketState {
+  /** Delivery record per ENS name, oldest first (from `verify` events). */
+  histories: Record<string, History>;
+  /** ENS names removed from the fleet (from `prune` events). */
+  pruned: Set<string>;
+  /** Clearing prices in FLEX/kWh for recent awarded rounds, oldest first. */
+  clearingPerKWh: number[];
+  /** Vault releases still waiting for the approver. */
+  pendingApprovals: Extract<FlexEvent, { t: "approval" }>[];
+}
+
+export function marketState(events: FlexEvent[], recent = 5): MarketState {
+  const histories: Record<string, History> = {};
+  const pruned = new Set<string>();
+  const hoursByRound = new Map<string, number>();
+  const clearing: number[] = [];
+  const pending = new Map<string, Extract<FlexEvent, { t: "approval" }>>();
+
+  for (const e of events) {
+    switch (e.t) {
+      case "need":
+        hoursByRound.set(e.round, (Date.parse(e.end) - Date.parse(e.start)) / 3_600_000);
+        break;
+      case "award": {
+        const kWh = e.winners.reduce((s, w) => s + w.kW, 0) * (hoursByRound.get(e.round) ?? 1);
+        if (kWh > 0) clearing.push(Math.round((Number(e.total) / kWh) * 100) / 100);
+        break;
+      }
+      case "verify":
+        (histories[e.agent] ??= []).push(e.ok);
+        break;
+      case "prune":
+        pruned.add(e.agent);
+        break;
+      case "approval":
+        if (!e.schedule) break;
+        if (e.state === "required") pending.set(e.schedule, e);
+        else pending.delete(e.schedule);
+        break;
+    }
+  }
+  return { histories, pruned, clearingPerKWh: clearing.slice(-recent), pendingApprovals: [...pending.values()] };
+}

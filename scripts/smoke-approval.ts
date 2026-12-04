@@ -61,7 +61,7 @@ async function main() {
   const before = await scheduleState(escrowC, pending.scheduleId);
   console.log(`scheduled ${pending.scheduleId} (executed: ${before.executed}, expires ${before.expiresAt?.toISOString()})`);
 
-  const approved = await approveRelease(escrowC, pending, approverKey);
+  const approved = await approveRelease(escrowC, pending.scheduleId, approverKey);
   console.log("approver signed:", approved);
   if (!approved.executed || approved.innerStatus !== "SUCCESS") throw new Error("payout did not execute");
   await log({ v: 1, t: "approval", round, agent: ens, amount: fromUnits(release.units), state: "approved" });

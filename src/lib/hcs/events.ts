@@ -114,6 +114,10 @@ export const approvalEvent = z.object({
   agent,
   amount,
   state: z.enum(["required", "approved", "rejected"]),
+  schedule: z.string().optional(), // Hedera schedule id holding the pending vault release
+  release: z.enum(["settle", "penalty"]).optional(),
+  price: amount.optional(),
+  failures: z.number().int().nonnegative().optional(),
 });
 
 export const pruneEvent = z.object({
