@@ -168,9 +168,10 @@ Findings: official deployments on Sepolia (plus other testnets/mainnets per the 
 - [x] HCS logger (schema, ≤1024 B, trim+hash) + mirror-node reader
 - [x] Escrow transfers (lock / release / forfeit) with tx ids (unit-tested and run on testnet via `npm run smoke:hedera`: settle + penalty, escrow back to 0, supply conserved)
 **(b) Simulator and auction**
-- [ ] Seeded simulator (baseline/actual, reliability) — tests
-- [ ] Reverse auction (exact subset, cap, ties, partial fill) — tests
-- [ ] Verification + penalty + prune counter — tests
+- [x] Seeded simulator (baseline/actual, reliability) — tests
+- [x] Reverse auction (exact subset, cap, ties, partial fill) — tests
+- [x] Verification + penalty + prune counter — tests
+- [x] Round resolver (sim → verify → escrow plan → prune → HCS events) + offline preview `npm run sim`
 **(c) Agents**
 - [ ] Live data clients (carbon fw48h, Open-Meteo) + fixtures fallback
 - [ ] Feasibility models per load (mandate never broken) — tests
