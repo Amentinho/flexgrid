@@ -63,3 +63,19 @@ Checked the JS hooks-and-policies page against the code in `node_modules/@hashgr
 - Sepolia addresses come from `ensdomains/contracts-v2` `contracts/deployments/sepolia/*.json` (the docs table renders from a component). Do not hard-code the Universal Resolver: viem resolves through the canonical proxy when the chain is `sepolia`.
 - Payment: Sepolia `MockUSDC` / `MockDAI` from the same deployment set; `mint(address,uint256)` is open to anyone (checked with `eth_call`). `getRegisterPrice("flexgrid", 1y, MockUSDC)` returned 8.000021 USDC, premium 0; `isAvailable("flexgrid")` was true.
 - Gas needs Sepolia ETH in the ENS owner wallet (faucet, done by the user).
+
+## ENSv2 on Sepolia: docs vs deployed contracts
+
+Checked by simulating calls against Sepolia and reading `contracts/deployments/sepolia/*.json` in `ensdomains/contracts-v2`:
+
+- **PermissionedResolver.** The docs show `initialize((address,uint256)[] grants, bytes[] calls)`, setters taking a DNS-encoded name, and `grantSetterRoles(bytes setter, address)`. The deployed implementation has:
+  - `initialize(address admin, uint256 roleBitmap, bytes[] setters)`;
+  - setters taking a namehash, e.g. `setText(bytes32 node, string, string)`, `setAddr(bytes32, address)`;
+  - `authorizeTextRoles(bytes dnsName, string key, address account, bool grant)` for per-name, per-key write access instead of `grantSetterRoles`.
+
+  With the docs' ABI, `deployProxy` reverts; with the deployment ABI it succeeds.
+- **UserRegistry.** The docs show `initialize((address,uint256)[] grants)`; the deployed implementation has `initialize(address rootAccount, uint256 roleBitmap)`.
+- **Unchanged.** The ETHRegistrar (`makeCommitment`, `commit`, `register`, `getRegisterPrice`), the registry calls (`register`, `unregister`, `getSubregistry`, `getResolver`, `getExpiry`, `getStatus`) and the Verifiable Factory match the docs.
+- **Universal Resolver.** The docs say viem's canonical Universal Resolver (the same address on mainnet and Sepolia) resolves ENSv2 on Sepolia. On chain, its `findResolver` returns 0 for ENSv2 names, while `UniversalResolverV2` from the deployment files returns the right resolver. The app reads through the canonical one first and falls back to V2.
+- **Public RPC lag.** With the load-balanced public RPC, a read straight after a receipt can come from a node a block behind: an expiry read as 0, and a gas estimate made against a proxy that had no code yet. The client now waits for the next block after each receipt.
+- **ENSIP-25** needs an ERC-8004 registry entry, so it isn't used. **ENSIP-26** `agent-context` and `agent-endpoint[...]` are used.

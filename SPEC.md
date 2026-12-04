@@ -65,7 +65,7 @@ Libraries: `@hiero-ledger/sdk` ✅, `@hashgraph/hedera-agent-kit` + `@hashgraph/
 - Each winner posts `before` (baseline kWh) and `after` (metered kWh) readings to HCS, labelled `"source":"simulated-meter"`.
 - **Verified** if `(before − after) ≥ 0.9 × committed kWh`. Otherwise **failed**.
 - Outcome: verified → escrow pays bid price + returns bond. Failed → escrow refunds price to grid, bond is forfeited to grid (the penalty).
-- **Prune rule:** an agent with 2 failures in its last 3 awarded rounds is retired: its subname is unregistered and removed from the fleet list, its record-write role is revoked, and a `prune` event goes to HCS.
+- **Prune rule:** an agent with 2 failures in its last 3 awarded rounds is retired: its record-write role is revoked, its subname is unregistered and removed from the fleet list, and a `prune` event goes to HCS.
 
 ## 4. Token and settlement design (proposal)
 
@@ -100,28 +100,35 @@ One topic, `flexgrid-audit`, with a submit key held by the app (only the market 
 
 Event types: `need`, `bid`, `guardrail`, `award`, `escrow`, `reading`, `verify`, `settle`, `penalty`, `approval`, `prune`.
 
-## 6. ENS layout (Sepolia, ENSv2)
+## 6. ENS layout (Sepolia, ENSv2) — live
 
-**Parent:** one `.eth` name (e.g. `flexgrid.eth` if free) registered on ENSv2 Sepolia ✅(contracts listed) ⚠️(registration flow with MockUSDC unverified).
+Set up by `npm run ens:setup` (idempotent), used by every round. Contract calls follow the deployment files in `ensdomains/contracts-v2` (what is on chain), which differ from the docs in places; see `docs/research/findings.md`.
 
-**Fleet as a subtree:** a `UserRegistry` set as the parent's subregistry; each agent is a subname token. This is the option that supports real `unregister` (pruning) ✅. **Discovery:** the parent carries `agent-fleet` = comma-separated labels (vendor key; no standard enumerates subnames on-chain). The UI resolves the parent, then each subname. Adding or pruning an agent changes the UI with no code change.
+**Parent:** `flexgrid.eth`, registered through the ETHRegistrar (commit, wait 60 s, register; paid in Sepolia MockUSDC, which anyone can mint) with its subregistry and resolver set at registration ✅.
 
-**Per-agent records** (each subname gets its own PermissionedResolver via VerifiableFactory, so a key-scoped grant affects only that agent):
+**Fleet as a subtree:** a `UserRegistry` (Verifiable Factory proxy) is the parent's subregistry. Each agent is a subname token **owned by the agent's own address** (its Hedera ECDSA key doubles as its Ethereum key), issued with no token roles, so the operator keeps the root roles that allow pruning ✅. **Discovery:** the parent's `flexgrid.fleet` record lists the labels; rounds invite only those agents, so adding or pruning changes the market with no code change ✅.
 
-| Key | Standard | Example value |
+**Per-agent resolver:** each subname has its own Permissioned Resolver, seeded with its records in the deploy transaction. Records:
+
+| Key | Standard | Value |
 |---|---|---|
-| `agent-context` | ENSIP-26 ✅ | JSON: role, mandate summary, cost model class, reliability disclosure |
-| `agent-endpoint[a2a]` | ENSIP-26 ✅ | `https://<app>/api/agents/ev/a2a` (A2A agent card JSON) |
-| `agent-endpoint[mcp]` | ENSIP-26 ✅ | `https://<app>/api/agents/ev/mcp` (MCP over HTTP: `get_mandate`, `get_last_bid`) ⚠️ stretch if time is short |
-| `accounts[296]` + proof `accounts[296][0x…]` | ENSIP-28 ✅ | the agent's Hedera-EVM address with an EIP-712 signed consent ⚠️ (chain 296 = Hedera testnet EVM; check it is accepted) |
-| `payment-preference` | ENSIP-31 ✅ | ERC-7930 address of the FLEX token on chain 296 ⚠️ (set via ENSIP-24 `setData`, unread) |
-| `io.flexgrid.hedera-account` | ENSIP-5 service key | `0.0.12345` (native Hedera id, since ENSIP-9 has no Hedera coin type) |
-| `io.flexgrid.status` | vendor | `active` / `retired` + failure count |
-| `addr(60)` | ENSIP-9 | agent's EVM address |
+| `agent-context` | ENSIP-26 | Markdown: who the agent is, its mandate, how it is paid, that delivery is SIMULATED |
+| `description` | ENSIP-5 | device and owner |
+| `addr` (60) | ENSIP-9 | agent's Ethereum address |
+| `flexgrid.role` | app | `grid` / `load` |
+| `flexgrid.hedera-account` | app | native Hedera id, e.g. `0.0.11731664` |
+| `flexgrid.mandate` | app | the owner's hard limits in one line |
+| `flexgrid.status` | app | **written by the agent itself** after each awarded round, e.g. `active; last 3 awarded: ok ok fail; 1 failure` |
+| parent: `flexgrid.fleet`, `flexgrid.token`, `flexgrid.topic`, `flexgrid.hedera-network` | app | discovery and Hedera pointers |
+| `agent-endpoint[web]` | ENSIP-26 | public live link, written once deployed (`PUBLIC_URL`) |
 
-**Enhanced Access Control:** the parent owner grants each agent's key `ROLE_SET_TEXT` on that agent's own resolver, scoped to `agent-context`, `agent-endpoint[*]` and `io.flexgrid.status`. The agent updates its own context (e.g. "currently charging, flex available 01:00–05:00") with its own key, live in the demo. The market (parent owner) keeps `ROLE_UNREGISTER` to prune.
+**Access control:** the operator grants each agent `authorizeTextRoles(name, "flexgrid.status", agent)` on its own resolver. Verified on chain: an agent can write its own status, but not its own description and not another agent's status. Agents get 0.003 Sepolia ETH each for these writes.
 
-**ENSIP-25 / ERC-8004:** optional stretch (needs an ERC-8004 registry entry; adds `agent-registration[…]`).
+**Prune** (2 failures in the last 3 awarded rounds): the operator revokes the agent's status-write role, `unregister`s the subname (it stops resolving) and removes the label from `flexgrid.fleet`; a `prune` event goes to HCS. A re-run of `ens:setup` does not re-issue pruned names unless `--readmit` is passed. Verified live: the workshop agent was pruned after two failed deliveries.
+
+**Reading:** through viem's canonical Universal Resolver first. On Sepolia that canonical proxy does not yet find ENSv2 names (checked on chain), so reads fall back to the ENSv2 `UniversalResolverV2` from the deployment files; once the canonical proxy serves them, the fallback stops being used.
+
+**Not done:** ENSIP-25 / ERC-8004 registration (needs an ERC-8004 registry entry); ENSIP-28 account proofs and ENSIP-31 payment preference (encodings for Hedera chain 296 unverified); A2A/MCP `agent-endpoint` records wait for the deployed app.
 
 ## 7. Data flow (one round)
 
@@ -185,10 +192,10 @@ Findings: official deployments on Sepolia (plus other testnets/mainnets per the 
 - [x] Grid agent need planning (`planNeed`) + human approval of large payouts via scheduled transaction from a 2-of-2 vault (`ScheduleCreate` / `ScheduleSign`) — verified on testnet
 - [x] End-to-end testnet round: grid need → agent bids → auction → locks → simulated meter → settle/penalty/approval, all logged (`npm run round`, `npm run approve`); market state (histories, prunes, clearing prices, pending approvals) rebuilt from HCS
 **(d) ENS**
-- [ ] Register parent on ENSv2 Sepolia; UserRegistry subtree; 5 subnames
-- [ ] Per-agent PermissionedResolver + records; EAC grant to agent keys
-- [ ] ENSIP-28 signed account proof, ENSIP-31 payment preference (if encodings verify)
-- [ ] Prune = unregister + revoke + fleet list update
+- [x] Register parent on ENSv2 Sepolia; UserRegistry subtree; 5 subnames (`npm run ens:setup`)
+- [x] Per-agent PermissionedResolver + records (ENSIP-26 agent-context); agents write their own status with a key- and name-scoped grant
+- [ ] ENSIP-28 signed account proof, ENSIP-31 payment preference (encodings for chain 296 unverified; skipped for now)
+- [x] Prune = revoke + unregister + fleet list update, live in rounds; rounds invite the ENS fleet
 **(e) UI**
 - [ ] Fleet view from ENS, round view, HCS log, balances, penalty/prune moment, explorer links, "simulated" labels
 - [ ] A2A agent cards (+ MCP endpoint if time)

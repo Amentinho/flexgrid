@@ -7,6 +7,7 @@ import { planNeed, planNeedSpain, type NeedPlan } from "../agents/grid";
 import { getCarbonForecast, recordedCarbon } from "../data/carbon";
 import { getGridSnapshot } from "../data/elexon";
 import { getSpainGrid, recordedSpain } from "../data/ree";
+import type { EnsMarket } from "../ens/market";
 import { simulateDeviceDelivery } from "../sim/devices";
 import { getWeather, meanTemp } from "../data/weather";
 import type { FlexEvent } from "../hcs/events";
@@ -42,6 +43,8 @@ export interface RoundDeps {
   now?: Date;
   /** When the grid is clean right now, plan from the recorded (labelled) forecast instead of skipping. */
   forceNeed?: boolean;
+  /** ENS identity (Sepolia): who may bid, pruning, and each agent's self-reported status. Optional. */
+  ens?: EnsMarket;
   say?: (line: string) => void;
 }
 
@@ -99,8 +102,15 @@ export async function runRound(d: RoundDeps): Promise<RoundSummary> {
     say(`${round}: need ${need.kW} kW ${win.start.toISOString()}–${win.end.toISOString()}, cap ${fromUnits(need.capUnits)} FLEX (${need.signal}); outdoor ${win.outdoorC} °C (${weather.source})`);
 
     // 2. Load agents bid in parallel.
-    const fleet = FLEET.filter((dev) => cfg.agents[dev.label] && !state.pruned.has(ens(dev.label)));
-    for (const dev of FLEET) if (state.pruned.has(ens(dev.label))) say(`  ${dev.label}: pruned earlier, not invited`);
+    // Who may bid: the fleet published in ENS (if configured and reachable), minus agents pruned in the HCS log.
+    const listed = d.ens ? await d.ens.fleet().catch(() => null) : null;
+    if (d.ens) say(listed ? `  ENS fleet (${d.ens.parent}): ${listed.join(", ")}` : `  ENS unreachable: inviting the configured fleet`);
+    const invited = (label: string) => !listed || listed.includes(label);
+    const fleet = FLEET.filter((dev) => cfg.agents[dev.label] && !state.pruned.has(ens(dev.label)) && invited(dev.label));
+    for (const dev of FLEET) {
+      if (state.pruned.has(ens(dev.label))) say(`  ${dev.label}: pruned earlier, not invited`);
+      else if (!invited(dev.label)) say(`  ${dev.label}: not in the ENS fleet, not invited`);
+    }
     summary.bids = await Promise.all(
       fleet.map(async (dev) => {
         const account = cfg.agents[dev.label].accountId.toString();
@@ -221,6 +231,25 @@ export async function runRound(d: RoundDeps): Promise<RoundSummary> {
         say(`  ${o.agent}: approved -> ${res.ok ? `executed ${res.tx}` : `not executed (${res.error})`}`);
       }
       summary.outcomes.push(entry);
+    }
+
+    // 6. ENS: pruned agents lose their subname; the others publish their own delivery record.
+    if (d.ens) {
+      const ensJobs = outcomes.map(async (o) => {
+        const history = [...(state.histories[ens(o.agent)] ?? []), o.verification.ok];
+        try {
+          if (o.standing.prune) {
+            const tx = await d.ens!.prune(o.agent);
+            say(`  ENS: ${ens(o.agent)} unregistered${tx ? ` (${tx})` : ""} and removed from the fleet`);
+          } else {
+            const tx = await d.ens!.reportStatus(o.agent, history);
+            if (tx) say(`  ENS: ${o.agent} agent wrote its own status to ${ens(o.agent)} (${tx})`);
+          }
+        } catch (e) {
+          say(`  ENS: ${o.agent} update failed (${e instanceof Error ? e.message.split("\n")[0] : e}); the HCS log still has the outcome`);
+        }
+      });
+      await Promise.all(ensJobs);
     }
     return summary;
   } finally {

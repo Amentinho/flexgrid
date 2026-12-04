@@ -15,7 +15,8 @@
     "smoke:bond": "tsx scripts/smoke-bond.ts",
     "smoke:approval": "tsx scripts/smoke-approval.ts",
     "round": "tsx scripts/run-round.ts",
-    "approve": "tsx scripts/approve.ts"
+    "approve": "tsx scripts/approve.ts",
+    "ens:setup": "tsx scripts/ens-setup.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
