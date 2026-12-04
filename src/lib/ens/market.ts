@@ -1,5 +1,5 @@
 import { namehash, zeroAddress, type Address } from "viem";
-import { authorizeTextKey, evmAddressOf, evmKey, parentState, readText, sepoliaClients, unregisterSubname, writeTexts, type Wallet } from "./chain";
+import { authorizeTextKey, ensureResolver, evmAddressOf, evmKey, parentState, readText, registerSubname, sepoliaClients, unregisterSubname, writeTexts, type Wallet } from "./chain";
 import { registryAbi, resolverAbi } from "./contracts";
 import { AGENT_WRITABLE_KEY, KEY, statusLine } from "./records";
 import { createWalletClient, http } from "viem";
@@ -12,13 +12,16 @@ import { sepolia } from "viem/chains";
  *  - prune(label): the operator revokes the agent's write access, unregisters the subname and
  *    drops it from the fleet record;
  *  - reportStatus(label, history): the AGENT itself writes its delivery record to its own name,
- *    using the one key its resolver lets it write.
+ *    using the one key its resolver lets it write;
+ *  - readmit(label): the operator re-issues a pruned agent's subname (same resolver and records),
+ *    gives back its status-write access, marks it "active; readmitted" and adds it to the fleet.
  */
 export interface EnsMarket {
   parent: string;
   fleet(): Promise<string[] | null>;
   prune(label: string): Promise<string | null>;
   reportStatus(label: string, history: boolean[]): Promise<string | null>;
+  readmit(label: string): Promise<string | null>;
 }
 
 export function ensMarket(opts: { rpcUrl?: string; ownerKey: string; parent: string; agentKeys: Record<string, string> }): EnsMarket {
@@ -60,6 +63,24 @@ export function ensMarket(opts: { rpcUrl?: string; ownerKey: string; parent: str
       const r = await pub.waitForTransactionReceipt({ hash });
       if (r.status !== "success") throw new Error(`status write reverted: ${hash}`);
       return hash;
+    },
+    async readmit(label) {
+      const key = opts.agentKeys[label];
+      if (!key) throw new Error(`no key configured for agent "${label}"`);
+      const p = await parentState(pub, parent);
+      if (p.available) throw new Error(`${parent} is not registered`);
+      const name = `${label}.${parent}`;
+      const owner = evmAddressOf(key);
+      // The agent's resolver survives a prune (it is a CREATE2 proxy per agent), with its records.
+      // ensureResolver returns it without deploying; it would only deploy for a never-issued agent.
+      const { address: resolver } = await ensureResolver(pub, wallet, owner, []);
+      // Grant before registering, while the operator still holds the name's roles on the resolver.
+      await authorizeTextKey(pub, wallet, resolver, name, AGENT_WRITABLE_KEY, owner, true);
+      const tx = await registerSubname(pub, wallet, { registry: p.subregistry, label, owner, resolver, expiry: p.expiry });
+      await writeTexts(pub, wallet, resolver, name, [[AGENT_WRITABLE_KEY, "active; readmitted, history reset"]]);
+      const current = (await fleet()) ?? [];
+      if (!current.includes(label)) await writeTexts(pub, wallet, p.resolver, parent, [[KEY.fleet, [...current, label].join(",")]]);
+      return tx;
     },
   };
 }

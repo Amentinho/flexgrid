@@ -105,6 +105,20 @@ export function Dashboard() {
     }
   }
 
+  async function readmit(agent: string) {
+    setBusy(`readmit:${agent}`);
+    setLog((l) => l + `Readmitting ${agent} (ENS on Sepolia + HCS log, about a minute)…\n`);
+    try {
+      const res = await fetch("/api/readmit", { method: "POST", headers: headers(), body: JSON.stringify({ agent }) });
+      const body = await res.json().catch(() => ({}));
+      if (res.status === 401 || res.status === 403) setNeedToken(true);
+      setLog((l) => l + (res.ok ? (body.log ?? []).join("\n") + "\n" : `Readmit of ${agent} failed: ${body.error}\n`));
+    } finally {
+      setBusy(null);
+      setTimeout(refresh, 4000);
+    }
+  }
+
   if (!view)
     return (
       <main className="wrap">
@@ -193,7 +207,7 @@ export function Dashboard() {
           <span className="badge">{view.ens.reachable ? `ENS fleet: ${view.ens.fleet.join(", ")}` : "ENS unreachable: showing configured fleet"}</span>
         </div>
         <div className="fleet">
-          {view.agents.map((a) => <AgentCard key={a.label} a={a} L={L} />)}
+          {view.agents.map((a) => <AgentCard key={a.label} a={a} L={L} onReadmit={readmit} busy={busy === `readmit:${a.label}`} />)}
         </div>
         <p className="small muted" style={{ marginTop: 10 }}>
           Each agent owns its subname. It can write exactly one record, <code>flexgrid.status</code>, on its own name, and updates it after every round it wins. Two failed deliveries in three awarded rounds and the market unregisters its name.
@@ -264,7 +278,8 @@ function History({ h }: { h: boolean[] }) {
   );
 }
 
-function AgentCard({ a, L }: { a: DashboardAgent; L: Links }) {
+function AgentCard({ a, L, onReadmit, busy }: { a: DashboardAgent; L: Links; onReadmit: (label: string) => void; busy: boolean }) {
+  const out = a.pruned || (!!a.ensName && !a.inEnsFleet);
   return (
     <div className={`card agent ${a.pruned ? "pruned" : ""}`}>
       <div className="row spread">
@@ -282,6 +297,12 @@ function AgentCard({ a, L }: { a: DashboardAgent; L: Links }) {
         {a.hederaAccount && (<><dt>Hedera</dt><dd><a href={L.account(a.hederaAccount)} target="_blank" rel="noreferrer">{a.hederaAccount}</a>{a.balance && ` · ${a.balance} FLEX`}</dd></>)}
         {a.evmAddress && (<><dt>address</dt><dd><a className="mono" href={L.eth(a.evmAddress)} target="_blank" rel="noreferrer">{short(a.evmAddress)}</a></dd></>)}
       </dl>
+      {out && (
+        <div className="row" style={{ marginTop: 10 }}>
+          <button onClick={() => onReadmit(a.label)} disabled={busy}>{busy ? "Readmitting…" : "Readmit"}</button>
+          <span className="small muted">re-issues its ENS name, history starts afresh</span>
+        </div>
+      )}
     </div>
   );
 }

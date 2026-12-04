@@ -54,3 +54,17 @@ describe("release event after approval", () => {
     expect(() => encodeEvent(e)).not.toThrow();
   });
 });
+
+describe("readmit", () => {
+  const ws = "workshop.flexgrid.eth";
+  const readmit: FlexEvent = { v: 1, round: "readmit-1", t: "readmit", agent: ws, reason: "readmitted by the market operator" };
+
+  it("takes the agent out of the pruned set and starts its history afresh", () => {
+    const before: FlexEvent[] = [verify("r1", ws, false), verify("r2", ws, false), { v: 1, round: "r2", t: "prune", agent: ws, failures: 2 }];
+    expect(marketState(before).pruned.has(ws)).toBe(true);
+    const after = marketState([...before, readmit, verify("r3", ws, false)]);
+    expect(after.pruned.has(ws)).toBe(false);
+    expect(after.histories[ws]).toEqual([false]); // one fresh failure, not three
+    expect(() => encodeEvent(readmit)).not.toThrow();
+  });
+});

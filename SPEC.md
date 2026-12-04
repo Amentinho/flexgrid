@@ -98,7 +98,7 @@ One topic, `flexgrid-audit`, with a submit key held by the app (only the market 
  "decidedBy":"llm","model":"claude-haiku-5-5","guardrail":null,"why":"slack 5h before deadline…","whyHash":"…"}
 ```
 
-Event types: `need`, `bid`, `guardrail`, `award`, `escrow`, `reading`, `verify`, `settle`, `penalty`, `approval`, `prune`.
+Event types: `need`, `bid`, `guardrail`, `award`, `escrow`, `reading`, `verify`, `settle`, `penalty`, `approval`, `prune`, `readmit`.
 
 ## 6. ENS layout (Sepolia, ENSv2) — live
 
@@ -125,6 +125,8 @@ Set up by `npm run ens:setup` (idempotent), used by every round. Contract calls 
 **Access control:** the operator grants each agent `authorizeTextRoles(name, "flexgrid.status", agent)` on its own resolver. Verified on chain: an agent can write its own status, but not its own description and not another agent's status. Agents get 0.003 Sepolia ETH each for these writes.
 
 **Prune** (2 failures in the last 3 awarded rounds): the operator revokes the agent's status-write role, `unregister`s the subname (it stops resolving) and removes the label from `flexgrid.fleet`; a `prune` event goes to HCS. A re-run of `ens:setup` does not re-issue pruned names unless `--readmit` is passed. Verified live: the workshop agent was pruned after two failed deliveries.
+
+**Readmit** (operator decision: `npm run readmit -- <agent>`, `POST /api/readmit`, or the Readmit button on a pruned agent's card): the operator gives back the agent's status-write role, re-`register`s the subname to the agent's own address with its existing resolver (its records survived the prune) and adds it back to `flexgrid.fleet`; its status reads "active; readmitted, history reset". A `readmit` event goes to HCS; rebuilding state from the log removes the agent from the pruned set and starts its failure history afresh, while the earlier rounds stay on the log. Verified live: workshop and boiler readmitted.
 
 **Reading:** through viem's canonical Universal Resolver first. On Sepolia that canonical proxy does not yet find ENSv2 names (checked on chain), so reads fall back to the ENSv2 `UniversalResolverV2` from the deployment files; once the canonical proxy serves them, the fallback stops being used.
 
@@ -196,6 +198,7 @@ Findings: official deployments on Sepolia (plus other testnets/mainnets per the 
 - [x] Per-agent PermissionedResolver + records (ENSIP-26 agent-context); agents write their own status with a key- and name-scoped grant
 - [ ] ENSIP-28 signed account proof, ENSIP-31 payment preference (encodings for chain 296 unverified; skipped for now)
 - [x] Prune = revoke + unregister + fleet list update, live in rounds; rounds invite the ENS fleet
+- [x] Readmit = re-grant + re-register + fleet list update + `readmit` HCS event (script, admin API, dashboard button)
 **(e) UI**
 - [x] Dashboard (`/`): live Spain price chart with the grid agent's planned window; fleet from ENS (each agent's own status record, mandate, Hedera account, balance, delivery dots, pruned state); rounds rebuilt from HCS (need, bids with guardrails and who decided, simulated-meter cause, verdict, settle/penalty links); totals; "Run a round" with live streamed log; Approve buttons for vault payouts; SIMULATED labels throughout
 - [x] Read API `GET /api/state` (public, ids only, no keys); admin `POST /api/round` (streams progress) and `POST /api/approve`, token-protected on a public deploy, open on localhost in development

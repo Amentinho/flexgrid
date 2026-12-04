@@ -57,6 +57,7 @@ export function buildRounds(log: LoggedEvent[], limit = 12): RoundView[] {
 
   for (const le of log) {
     const e = le.event;
+    if (e.t === "readmit") continue; // an operator action between rounds, not part of one
     const r = get(le);
     switch (e.t) {
       case "need":
@@ -121,7 +122,7 @@ export function marketTotals(log: LoggedEvent[]) {
   let delivered = 0;
   let failed = 0;
   for (const { event: e } of log) {
-    rounds.add(e.round);
+    if (e.t !== "readmit") rounds.add(e.round);
     if (e.t === "settle") paid += Number(e.paid);
     if (e.t === "penalty") forfeited += Number(e.bondForfeited);
     if (e.t === "verify") {

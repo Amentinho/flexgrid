@@ -73,3 +73,11 @@ describe("admin access", () => {
     expect(ro).toMatchObject({ ok: false, status: 403 });
   });
 });
+
+describe("readmit in the dashboard view", () => {
+  it("is not shown as a round and not counted as one", () => {
+    const log = [...round("r5"), at({ v: 1, round: "readmit-9", t: "readmit", agent: ws })];
+    expect(buildRounds(log).map((r) => r.round)).toEqual(["r5"]);
+    expect(marketTotals(log).rounds).toBe(1);
+  });
+});

@@ -129,6 +129,15 @@ export const pruneEvent = z.object({
   ensTx: z.string().optional(), // Sepolia tx hash of the unregister call
 });
 
+/** A pruned agent is let back in by the market operator; its failure history starts afresh. */
+export const readmitEvent = z.object({
+  ...base,
+  t: z.literal("readmit"),
+  agent,
+  reason: z.string().max(200).optional(),
+  ensTx: z.string().optional(), // Sepolia tx hash of the re-register call
+});
+
 export const flexEvent = z.discriminatedUnion("t", [
   needEvent,
   bidEvent,
@@ -141,6 +150,7 @@ export const flexEvent = z.discriminatedUnion("t", [
   penaltyEvent,
   approvalEvent,
   pruneEvent,
+  readmitEvent,
 ]);
 
 export type FlexEvent = z.infer<typeof flexEvent>;

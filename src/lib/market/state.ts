@@ -40,6 +40,11 @@ export function marketState(events: FlexEvent[], recent = 5): MarketState {
       case "prune":
         pruned.add(e.agent);
         break;
+      case "readmit":
+        // A fresh start: the old outcomes stay on the log but no longer count towards pruning.
+        pruned.delete(e.agent);
+        histories[e.agent] = [];
+        break;
       case "approval":
         if (!e.schedule) break;
         if (e.state === "required") pending.set(e.schedule, e);
