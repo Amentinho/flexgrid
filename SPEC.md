@@ -178,7 +178,7 @@ Findings: official deployments on Sepolia (plus other testnets/mainnets per the 
 - [x] LLM decision (Anthropic SDK, Claude Opus 5.5 structured output, low effort) + guardrails + fallback — tests for guardrails
 - [x] Load agent bond deposit through Agent Kit token tool, guarded by custom policies (escrow-only recipient, max bond) + HCS hook — verified on testnet (`npm run smoke:bond`)
 - [x] Grid agent need planning (`planNeed`) + human approval of large payouts via scheduled transaction from a 2-of-2 vault (`ScheduleCreate` / `ScheduleSign`) — verified on testnet
-- [ ] End-to-end testnet round: grid need → agent bids → auction → locks → simulated meter → settle/penalty/approval, all logged
+- [x] End-to-end testnet round: grid need → agent bids → auction → locks → simulated meter → settle/penalty/approval, all logged (`npm run round`, `npm run approve`); market state (histories, prunes, clearing prices, pending approvals) rebuilt from HCS
 **(d) ENS**
 - [ ] Register parent on ENSv2 Sepolia; UserRegistry subtree; 5 subnames
 - [ ] Per-agent PermissionedResolver + records; EAC grant to agent keys
