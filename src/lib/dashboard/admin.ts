@@ -1,0 +1,44 @@
+import { timingSafeEqual } from "node:crypto";
+import { claudeBidder } from "../agents/llm";
+import { ensMarketFromEnv } from "../ens/market";
+import { loadMarketConfig, parseKey } from "../hedera/config";
+import { toUnits } from "../hedera/escrow";
+import type { RoundDeps } from "../market/round";
+
+/**
+ * Who may trigger write actions (run a round, approve a payout) from the dashboard.
+ *  - Public deployment (NODE_ENV=production): only with the ADMIN_TOKEN, sent as `x-admin-token`.
+ *    Without an ADMIN_TOKEN configured, writes are disabled and the site is read-only.
+ *  - Local development on localhost: allowed without a token.
+ */
+export function authorizeAdmin(req: { headers: Headers; url: string }, env: NodeJS.ProcessEnv = process.env): { ok: true } | { ok: false; status: number; error: string } {
+  const host = new URL(req.url).hostname;
+  const local = env.NODE_ENV !== "production" && ["localhost", "127.0.0.1", "::1", "[::1]"].includes(host);
+  if (local) return { ok: true };
+  const expected = env.ADMIN_TOKEN;
+  if (!expected) return { ok: false, status: 403, error: "This deployment is read-only (no ADMIN_TOKEN configured)." };
+  const given = req.headers.get("x-admin-token") ?? "";
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return { ok: false, status: 401, error: "Admin token missing or wrong." };
+  return { ok: true };
+}
+
+/** The same round settings `npm run round` uses, built from env. Shared by the script and the API. */
+export function roundDepsFromEnv(env: NodeJS.ProcessEnv, opts: { force?: boolean; autoApprove?: boolean; ens?: boolean; say?: (l: string) => void } = {}): RoundDeps {
+  const cfg = loadMarketConfig(env);
+  return {
+    cfg,
+    ensParent: env.ENS_PARENT_NAME || "flexgrid.eth",
+    region: env.GRID_REGION === "GB" ? "GB" : "ES",
+    seed: env.SIM_SEED ?? "42",
+    thresholdUnits: toUnits(env.APPROVAL_THRESHOLD_FLEX ?? "1"),
+    vault: env.VAULT_ACCOUNT_ID || undefined,
+    approverKey: env.APPROVER_KEY ? parseKey(env.APPROVER_KEY) : undefined,
+    autoApprove: opts.autoApprove ?? false,
+    forceNeed: opts.force ?? false,
+    llm: claudeBidder(),
+    ens: opts.ens === false ? undefined : ensMarketFromEnv(env, Object.fromEntries(Object.entries(cfg.agents).map(([l, a]) => [l, a.key.toStringRaw()]))),
+    say: opts.say,
+  };
+}

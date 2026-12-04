@@ -197,8 +197,10 @@ Findings: official deployments on Sepolia (plus other testnets/mainnets per the 
 - [ ] ENSIP-28 signed account proof, ENSIP-31 payment preference (encodings for chain 296 unverified; skipped for now)
 - [x] Prune = revoke + unregister + fleet list update, live in rounds; rounds invite the ENS fleet
 **(e) UI**
-- [ ] Fleet view from ENS, round view, HCS log, balances, penalty/prune moment, explorer links, "simulated" labels
-- [ ] A2A agent cards (+ MCP endpoint if time)
+- [x] Dashboard (`/`): live Spain price chart with the grid agent's planned window; fleet from ENS (each agent's own status record, mandate, Hedera account, balance, delivery dots, pruned state); rounds rebuilt from HCS (need, bids with guardrails and who decided, simulated-meter cause, verdict, settle/penalty links); totals; "Run a round" with live streamed log; Approve buttons for vault payouts; SIMULATED labels throughout
+- [x] Read API `GET /api/state` (public, ids only, no keys); admin `POST /api/round` (streams progress) and `POST /api/approve`, token-protected on a public deploy, open on localhost in development
+- [x] `GET /api/agents/<label>`: public JSON profile from ENS + HCS
+- [ ] A2A agent cards: not served. A2A 1.0 cards must list a working A2A endpoint (`supportedInterfaces`), which the app does not implement; publishing a card would advertise one that doesn't exist
 **(f) Ship**
 - [ ] Deploy (Vercel), read-only public mode, admin token for writes
 - [ ] README: setup, architecture, decision logic, AI usage, demo script, Hedera vs Sepolia split, business model, go-to-market, roadmap, network-impact estimate

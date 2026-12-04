@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import type { FlexEvent } from "@/lib/hcs/events";
+import type { LoggedEvent } from "@/lib/hcs/mirror";
+import { buildRounds, consensusToIso, marketTotals } from "@/lib/dashboard/view";
+import { authorizeAdmin } from "@/lib/dashboard/admin";
+
+let seq = 0;
+const at = (e: FlexEvent, ts = "1900000000.000000001"): LoggedEvent => ({ seq: ++seq, consensusTimestamp: ts, event: e });
+const ev = "ev.flexgrid.eth";
+const ws = "workshop.flexgrid.eth";
+
+const round = (r: string, opts: { wsOk?: boolean; vault?: boolean } = {}): LoggedEvent[] => [
+  at({ v: 1, round: r, t: "need", agent: "grid.flexgrid.eth", kW: 20, start: "2030-01-15T18:00:00.000Z", end: "2030-01-15T19:00:00.000Z", cap: "2.00", signal: "ES spot" }),
+  at({ v: 1, round: r, t: "bid", agent: ev, kW: 11, price: "0.44", decidedBy: "fallback" }),
+  at({ v: 1, round: r, t: "guardrail", agent: ev, rule: "mandate-max-kw", from: "15", to: "11" }),
+  at({ v: 1, round: r, t: "bid", agent: ws, kW: 12, price: "0.72", decidedBy: "llm", model: "m" }),
+  at({ v: 1, round: r, t: "award", winners: [{ agent: ev, kW: 11, price: "0.44" }, { agent: ws, kW: 12, price: "0.72" }], coveredKW: 23, total: "1.16", status: "filled" }),
+  at({ v: 1, round: r, t: "reading", agent: ev, source: "simulated-meter", beforeKWh: 11, afterKWh: 0.2, cause: "charger paused" }),
+  at({ v: 1, round: r, t: "verify", agent: ev, committedKWh: 11, deliveredKWh: 10.8, ok: true }),
+  at({ v: 1, round: r, t: "settle", agent: ev, paid: "0.44", bondReturned: "0.05", tx: "0.0.1@1.1" }),
+  at({ v: 1, round: r, t: "verify", agent: ws, committedKWh: 12, deliveredKWh: opts.wsOk ? 12 : 3, ok: !!opts.wsOk }),
+  ...(opts.vault
+    ? [at({ v: 1, round: r, t: "approval", agent: ws, amount: "0.80", state: "required", schedule: "0.0.9", release: "settle" })]
+    : opts.wsOk
+      ? [at({ v: 1, round: r, t: "settle", agent: ws, paid: "0.72", bondReturned: "0.08", tx: "0.0.1@1.2" })]
+      : [at({ v: 1, round: r, t: "penalty", agent: ws, bondForfeited: "0.08", refunded: "0.72", tx: "0.0.1@1.3", failures: 2 }), at({ v: 1, round: r, t: "prune", agent: ws, failures: 2 })]),
+];
+
+describe("dashboard view from the HCS log", () => {
+  it("groups events into rounds, newest first, with bids, guardrails and outcomes", () => {
+    const rounds = buildRounds([...round("r1", { wsOk: true }), ...round("r2")]);
+    expect(rounds.map((r) => r.round)).toEqual(["r2", "r1"]);
+    const r2 = rounds[0];
+    expect(r2.need?.kW).toBe(20);
+    expect(r2.bids.find((b) => b.agent === ev)?.guardrails.map((g) => g.rule)).toEqual(["mandate-max-kw"]);
+    const w = r2.outcomes.find((o) => o.agent === ws)!;
+    expect(w.kW).toBe(12);
+    expect(w.verify?.ok).toBe(false);
+    expect(w.penalty?.bondForfeited).toBe("0.08");
+    expect(w.pruned?.failures).toBe(2);
+    expect(r2.status).toBe("settled");
+  });
+
+  it("marks rounds that wait for the approver, and unfilled rounds", () => {
+    expect(buildRounds(round("r3", { vault: true }))[0].status).toBe("awaiting approval");
+    const unfilled = buildRounds([at({ v: 1, round: "r4", t: "award", winners: [], coveredKW: 0, total: "0.00", status: "unfilled" })]);
+    expect(unfilled[0].status).toBe("unfilled");
+  });
+
+  it("totals what was paid, forfeited and verified", () => {
+    const t = marketTotals([...round("r1", { wsOk: true }), ...round("r2")]);
+    expect(t).toMatchObject({ rounds: 2, paid: 1.6, forfeited: 0.08, delivered: 3, failed: 1 });
+    expect(t.kWhVerified).toBe(33.6);
+    expect(consensusToIso("1900000000.123")).toBe("2030-03-17T17:46:40.000Z");
+  });
+});
+
+describe("admin access", () => {
+  const req = (url: string, token?: string) => ({ url, headers: new Headers(token ? { "x-admin-token": token } : {}) });
+
+  it("allows localhost in development without a token", () => {
+    expect(authorizeAdmin(req("http://localhost:3000/api/round"), { NODE_ENV: "development" } as NodeJS.ProcessEnv).ok).toBe(true);
+  });
+
+  it("on a public deployment needs the exact token, and is read-only without one configured", () => {
+    const prod = { NODE_ENV: "production", ADMIN_TOKEN: "s3cret-token" } as NodeJS.ProcessEnv;
+    expect(authorizeAdmin(req("https://flexgrid.example/api/round"), prod).ok).toBe(false);
+    expect(authorizeAdmin(req("https://flexgrid.example/api/round", "wrong"), prod).ok).toBe(false);
+    expect(authorizeAdmin(req("https://flexgrid.example/api/round", "s3cret-token"), prod).ok).toBe(true);
+    // localhost in production is not a bypass
+    expect(authorizeAdmin(req("http://localhost:3000/api/round"), prod).ok).toBe(false);
+    const ro = authorizeAdmin(req("https://flexgrid.example/api/round", "x"), { NODE_ENV: "production" } as NodeJS.ProcessEnv);
+    expect(ro).toMatchObject({ ok: false, status: 403 });
+  });
+});

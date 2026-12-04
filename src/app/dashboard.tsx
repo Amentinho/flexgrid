@@ -1,0 +1,353 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Dashboard as View, DashboardAgent } from "@/lib/dashboard/load";
+import type { RoundView } from "@/lib/dashboard/view";
+import { PriceChart } from "./price-chart";
+
+const TZ = "Europe/Madrid";
+const fmtTime = (iso: string, withDay = false) =>
+  new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", ...(withDay ? { weekday: "short" } : {}), timeZone: TZ }).format(new Date(iso));
+
+function links(network: string) {
+  const hs = `https://hashscan.io/${network}`;
+  return {
+    topic: (id: string) => `${hs}/topic/${id}`,
+    token: (id: string) => `${hs}/token/${id}`,
+    account: (id: string) => `${hs}/account/${id}`,
+    tx: (id: string) => `${hs}/transaction/${id.replace(/\?scheduled$/, "")}`,
+    schedule: (id: string) => `${hs}/schedule/${id}`,
+    ens: (name: string) => `https://sepolia.app.ens.domains/${name}`,
+    eth: (addr: string) => `https://sepolia.etherscan.io/address/${addr}`,
+  };
+}
+type Links = ReturnType<typeof links>;
+
+const short = (s: string, n = 6) => (s.length > n * 2 + 3 ? `${s.slice(0, n + 2)}…${s.slice(-n)}` : s);
+const label = (ens: string) => ens.split(".")[0];
+
+export function Dashboard() {
+  const [view, setView] = useState<View | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [log, setLog] = useState<string>("");
+  const [running, setRunning] = useState(false);
+  const [token, setToken] = useState("");
+  const [needToken, setNeedToken] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const logRef = useRef<HTMLPreElement>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      const res = await fetch("/api/state", { cache: "no-store" });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? res.statusText);
+      setView(body);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    setToken(localStorage.getItem("flexgrid-admin-token") ?? "");
+    refresh();
+    const id = setInterval(refresh, 10_000);
+    return () => clearInterval(id);
+  }, [refresh]);
+
+  useEffect(() => {
+    logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
+  }, [log]);
+
+  const headers = () => ({ "Content-Type": "application/json", ...(token ? { "x-admin-token": token } : {}) });
+  const saveToken = (t: string) => {
+    setToken(t);
+    localStorage.setItem("flexgrid-admin-token", t);
+  };
+
+  async function runRound() {
+    setRunning(true);
+    setLog("Starting a round…\n");
+    try {
+      const res = await fetch("/api/round", { method: "POST", headers: headers(), body: JSON.stringify({ force: true }) });
+      if (!res.ok || !res.body) {
+        const body = await res.json().catch(() => ({}));
+        if (res.status === 401 || res.status === 403) setNeedToken(true);
+        setLog((l) => l + `Not started: ${body.error ?? res.statusText}\n`);
+        return;
+      }
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        setLog((l) => l + dec.decode(value, { stream: true }));
+        refresh();
+      }
+    } catch (e) {
+      setLog((l) => l + `Connection lost: ${e instanceof Error ? e.message : e}\n`);
+    } finally {
+      setRunning(false);
+      setTimeout(refresh, 4000); // the mirror node lags consensus by a few seconds
+    }
+  }
+
+  async function approve(schedule: string) {
+    setBusy(schedule);
+    try {
+      const res = await fetch("/api/approve", { method: "POST", headers: headers(), body: JSON.stringify({ schedule }) });
+      const body = await res.json().catch(() => ({}));
+      if (res.status === 401 || res.status === 403) setNeedToken(true);
+      setLog((l) => l + (res.ok ? `Approved ${schedule}: payout executed ${body.tx}\n` : `Approval of ${schedule} failed: ${body.error}\n`));
+    } finally {
+      setBusy(null);
+      setTimeout(refresh, 4000);
+    }
+  }
+
+  if (!view)
+    return (
+      <main className="wrap">
+        <Header />
+        <div className="card">{error ? <p>Could not load the market: {error}</p> : <p className="muted">Reading the market from Hedera, ENS and Red Eléctrica…</p>}</div>
+      </main>
+    );
+
+  const L = links(view.config.network);
+  const t = view.totals;
+
+  return (
+    <main className="wrap">
+      <Header view={view} L={L} />
+
+      <section className="tiles">
+        <Tile v={String(t.rounds)} l="rounds on the public log" />
+        <Tile v={`${t.kWhVerified} kWh`} l="load shifted, verified (simulated meter)" />
+        <Tile v={`${t.paid} FLEX`} l="paid to agents (FLEX ≈ €1, test token)" />
+        <Tile v={`${t.delivered} / ${t.failed}`} l="deliveries verified / failed" />
+        <Tile v={`${t.forfeited} FLEX`} l="bonds forfeited as penalties" />
+      </section>
+
+      <section className="grid2">
+        <div className="card">
+          <div className="row spread">
+            <h2>Spain day-ahead spot price, €/MWh</h2>
+            {view.grid && <span className="badge">{view.grid.sources.prices === "live" ? "live · Red Eléctrica" : "recorded"}</span>}
+          </div>
+          {view.grid ? (
+            <>
+              <PriceChart prices={view.grid.prices} window={view.grid.plan} now={view.generatedAt} tz={TZ} />
+              <p className="why">
+                {view.grid.plan
+                  ? `Grid agent's plan for the next round: ${view.grid.plan.kW} kW, ${fmtTime(view.grid.plan.start, true)}–${fmtTime(view.grid.plan.end)} Barcelona time, up to €${view.grid.plan.pricePerKWh}/kWh. ${view.grid.plan.why}`
+                  : "Prices are flat in the next 24 h: the grid agent would not buy flexibility now."}
+              </p>
+              <p className="small muted">{view.grid.summary}</p>
+            </>
+          ) : (
+            <p className="muted">Red Eléctrica data unavailable.</p>
+          )}
+        </div>
+
+        <div className="card">
+          <h2>Run the market</h2>
+          <p className="small muted">
+            One round: the grid agent posts a need, load agents bid, the cheapest set wins and locks a bond, a <b>simulated</b> meter checks delivery, and escrow pays or penalises. Every step is written to Hedera; agents update their ENS records.
+          </p>
+          {needToken && (
+            <div className="row" style={{ marginBottom: 8 }}>
+              <input type="password" placeholder="Admin token" value={token} onChange={(e) => saveToken(e.target.value)} aria-label="Admin token" />
+              <span className="small muted">Writes need the admin token on the public site.</span>
+            </div>
+          )}
+          <div className="row">
+            <button className="primary" onClick={runRound} disabled={running}>{running ? "Round running…" : "Run a round"}</button>
+            <span className="small muted">takes 1–2 minutes</span>
+          </div>
+          {log && <pre ref={logRef} className="log mono">{log}</pre>}
+
+          {view.pendingApprovals.length > 0 && (
+            <div style={{ marginTop: 14 }}>
+              <h2>Waiting for human approval</h2>
+              <p className="small muted">Large payouts sit in a 2-of-2 vault. The release is a Hedera scheduled transaction that executes only when the approver signs.</p>
+              <table>
+                <tbody>
+                  {view.pendingApprovals.map((a) => (
+                    <tr key={a.schedule}>
+                      <td>{label(a.agent)}</td>
+                      <td>{a.release} {a.amount} FLEX</td>
+                      <td>{a.schedule && <a href={L.schedule(a.schedule)} target="_blank" rel="noreferrer">{a.schedule}</a>}</td>
+                      <td>{a.schedule && <button onClick={() => approve(a.schedule!)} disabled={busy === a.schedule}>{busy === a.schedule ? "Signing…" : "Approve"}</button>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className="card">
+        <div className="row spread">
+          <h2>Fleet {view.ens.parent && <span className="muted small">· discovered from ENS: <a href={L.ens(view.ens.parent)} target="_blank" rel="noreferrer">{view.ens.parent}</a></span>}</h2>
+          <span className="badge">{view.ens.reachable ? `ENS fleet: ${view.ens.fleet.join(", ")}` : "ENS unreachable: showing configured fleet"}</span>
+        </div>
+        <div className="fleet">
+          {view.agents.map((a) => <AgentCard key={a.label} a={a} L={L} />)}
+        </div>
+        <p className="small muted" style={{ marginTop: 10 }}>
+          Each agent owns its subname. It can write exactly one record, <code>flexgrid.status</code>, on its own name, and updates it after every round it wins. Two failed deliveries in three awarded rounds and the market unregisters its name.
+        </p>
+      </section>
+
+      <section className="card">
+        <div className="row spread">
+          <h2>Rounds</h2>
+          <span className="small muted">newest first · rebuilt from the <a href={L.topic(view.config.topicId)} target="_blank" rel="noreferrer">HCS audit log</a></span>
+        </div>
+        {view.rounds.map((r, i) => <Round key={r.round} r={r} L={L} open={i === 0} />)}
+      </section>
+
+      <section className="card small muted">
+        <div className="row">
+          {view.accounts.map((a) => (
+            <span key={a.account}>
+              {a.label}: <a href={L.account(a.account)} target="_blank" rel="noreferrer">{a.account}</a> {a.balance && `· ${a.balance} FLEX`}
+            </span>
+          ))}
+        </div>
+        <p style={{ marginBottom: 0 }}>
+          Delivery is <b>SIMULATED</b>: there is no real hardware. Each device is a seeded minute-by-minute model (EV owner leaving early, room cooling toward the real Barcelona temperature, showers emptying the hot-water tank, rush jobs in the workshop). Grid prices, demand and weather are real. FLEX is a Hedera testnet token with no real value. Updated {fmtTime(view.generatedAt)} Barcelona time.
+        </p>
+      </section>
+    </main>
+  );
+}
+
+function Header({ view, L }: { view?: View; L?: Links }) {
+  return (
+    <header className="row spread">
+      <div>
+        <h1>FLEXGRID</h1>
+        <div className="muted">AI agents sell energy flexibility to the grid in Spain. Paid on Hedera only when delivery is verified; named with ENS.</div>
+      </div>
+      <div className="row">
+        <span className="badge sim" title="No real hardware: device delivery is simulated">⚠ meter SIMULATED</span>
+        {view && L && (
+          <>
+            <a className="badge" href={L.topic(view.config.topicId)} target="_blank" rel="noreferrer">HCS log {view.config.topicId}</a>
+            <a className="badge" href={L.token(view.config.tokenId)} target="_blank" rel="noreferrer">FLEX {view.config.tokenId}</a>
+            {view.config.ensParent && <a className="badge" href={L.ens(view.config.ensParent)} target="_blank" rel="noreferrer">ENS {view.config.ensParent}</a>}
+          </>
+        )}
+      </div>
+    </header>
+  );
+}
+
+function Tile({ v, l }: { v: string; l: string }) {
+  return (
+    <div className="card tile">
+      <div className="v">{v}</div>
+      <div className="l">{l}</div>
+    </div>
+  );
+}
+
+function History({ h }: { h: boolean[] }) {
+  const last = h.slice(-6);
+  if (!last.length) return <span className="muted">no awards yet</span>;
+  return (
+    <span className="dots" aria-label={last.map((ok) => (ok ? "delivered" : "failed")).join(", ")}>
+      {last.map((ok, i) => <span key={i} className={`dot ${ok ? "ok" : "fail"}`} title={ok ? "delivered" : "failed"} />)}
+    </span>
+  );
+}
+
+function AgentCard({ a, L }: { a: DashboardAgent; L: Links }) {
+  return (
+    <div className={`card agent ${a.pruned ? "pruned" : ""}`}>
+      <div className="row spread">
+        <h3>{a.title}</h3>
+        {a.pruned ? <span className="badge bad">✕ pruned</span> : <span className="badge good">✓ active</span>}
+      </div>
+      <div className="small">
+        {a.ensName && (a.inEnsFleet ? <a href={L.ens(a.ensName)} target="_blank" rel="noreferrer">{a.ensName}</a> : <span className="muted"><s>{a.ensName}</s> (unregistered)</span>)}
+      </div>
+      <dl className="kv">
+        <dt>owner</dt><dd>{a.owner}</dd>
+        {a.mandate && (<><dt>mandate</dt><dd>{a.mandate}</dd></>)}
+        <dt>record</dt><dd><History h={a.history} /></dd>
+        {a.status && (<><dt>says (ENS)</dt><dd>{a.status}</dd></>)}
+        {a.hederaAccount && (<><dt>Hedera</dt><dd><a href={L.account(a.hederaAccount)} target="_blank" rel="noreferrer">{a.hederaAccount}</a>{a.balance && ` · ${a.balance} FLEX`}</dd></>)}
+        {a.evmAddress && (<><dt>address</dt><dd><a className="mono" href={L.eth(a.evmAddress)} target="_blank" rel="noreferrer">{short(a.evmAddress)}</a></dd></>)}
+      </dl>
+    </div>
+  );
+}
+
+const statusBadge: Record<RoundView["status"], string> = {
+  settled: "badge good",
+  "awaiting approval": "badge sim",
+  unfilled: "badge",
+  bidding: "badge",
+  delivering: "badge",
+};
+
+function Round({ r, L, open }: { r: RoundView; L: Links; open: boolean }) {
+  const n = r.need;
+  return (
+    <details className="round" open={open}>
+      <summary>
+        <b>{fmtTime(r.at, true)}</b>
+        {n && <span>need {n.kW} kW · {fmtTime(n.start)}–{fmtTime(n.end)} · cap {n.cap} FLEX</span>}
+        {r.award && <span className="muted">→ {r.award.coveredKW} kW for {r.award.total} FLEX</span>}
+        <span className={statusBadge[r.status]}>{r.status}</span>
+        {r.outcomes.some((o) => o.penalty) && <span className="badge bad">penalty</span>}
+        {r.outcomes.some((o) => o.pruned) && <span className="badge bad">prune</span>}
+      </summary>
+      {n?.signal && <p className="why">Signal: {n.signal}</p>}
+      {n?.why && <p className="why">{n.why}</p>}
+
+      <table>
+        <thead><tr><th>Agent</th><th>Bid</th><th>Decided by</th><th>Guardrails</th><th>Why</th></tr></thead>
+        <tbody>
+          {r.bids.map((b) => (
+            <tr key={b.agent}>
+              <td>{label(b.agent)}</td>
+              <td>{b.kW > 0 ? `${b.kW} kW for ${b.price} FLEX` : "no bid"}</td>
+              <td>{b.decidedBy === "llm" ? `Claude${b.model ? ` (${b.model})` : ""}` : "rule-based fallback"}</td>
+              <td>{b.guardrails.map((g) => `${g.rule}: ${g.from} → ${g.to}`).join("; ") || "—"}</td>
+              <td className="muted">{b.why ?? ""}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {r.outcomes.length > 0 && (
+        <table style={{ marginTop: 8 }}>
+          <thead><tr><th>Winner</th><th>Committed</th><th>Simulated meter</th><th>Verdict</th><th>Money</th></tr></thead>
+          <tbody>
+            {r.outcomes.map((o) => {
+              const required = o.approvals.find((a) => a.state === "required");
+              const approved = o.approvals.find((a) => a.state === "approved");
+              return (
+                <tr key={o.agent}>
+                  <td>{label(o.agent)}</td>
+                  <td>{o.kW} kW · {o.price} FLEX</td>
+                  <td>{o.reading ? <>{o.verify ? `${o.verify.deliveredKWh}/${o.verify.committedKWh} kWh` : ""} <span className="muted">· {o.reading.cause ?? "profile"}</span></> : "—"}</td>
+                  <td>{o.verify ? (o.verify.ok ? <span className="badge good">✓ verified</span> : <span className="badge bad">✕ failed</span>) : "…"}{o.pruned && <span className="badge bad" style={{ marginLeft: 4 }}>pruned</span>}</td>
+                  <td>
+                    {o.settle && <>paid {o.settle.paid} + bond back {o.settle.bondReturned} · <a href={L.tx(o.settle.tx)} target="_blank" rel="noreferrer">tx</a></>}
+                    {o.penalty && <>bond {o.penalty.bondForfeited} forfeited, {o.penalty.refunded} refunded to grid · <a href={L.tx(o.penalty.tx)} target="_blank" rel="noreferrer">tx</a></>}
+                    {!o.settle && !o.penalty && required && !approved && <>held in vault, waiting for approval · <a href={L.schedule(required.schedule ?? "")} target="_blank" rel="noreferrer">schedule</a></>}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </details>
+  );
+}

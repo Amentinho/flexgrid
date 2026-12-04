@@ -7,35 +7,18 @@
  * Meter readings are SIMULATED (seeded by SIM_SEED).
  */
 import "dotenv/config";
-import { claudeBidder } from "../src/lib/agents/llm";
-import { loadMarketConfig, parseKey } from "../src/lib/hedera/config";
-import { toUnits } from "../src/lib/hedera/escrow";
+import { roundDepsFromEnv } from "../src/lib/dashboard/admin";
 import { runRound } from "../src/lib/market/round";
-import { ensMarketFromEnv } from "../src/lib/ens/market";
 
 const args = new Set(process.argv.slice(2));
 
 async function main() {
-  const cfg = loadMarketConfig();
-  const llm = claudeBidder();
-  console.log(llm ? `Bidding with Claude (${process.env.LLM_MODEL ?? "claude-opus-5-5"}).` : "No ANTHROPIC_API_KEY: agents use the rule-based fallback bid.");
-  const s = await runRound({
-    cfg,
-    ensParent: process.env.ENS_PARENT_NAME || "flexgrid.eth",
-    region: process.env.GRID_REGION === "GB" ? "GB" : "ES",
-    seed: process.env.SIM_SEED ?? "42",
-    thresholdUnits: toUnits(process.env.APPROVAL_THRESHOLD_FLEX ?? "1"),
-    vault: process.env.VAULT_ACCOUNT_ID || undefined,
-    approverKey: process.env.APPROVER_KEY ? parseKey(process.env.APPROVER_KEY) : undefined,
-    autoApprove: args.has("--approve"),
-    forceNeed: args.has("--force"),
-    ens: args.has("--no-ens") ? undefined : ensMarketFromEnv(process.env, Object.fromEntries(Object.entries(cfg.agents).map(([l, a]) => [l, a.key.toStringRaw()]))),
-    llm,
-    say: (l) => console.log(l),
-  });
+  const deps = roundDepsFromEnv(process.env, { force: args.has("--force"), autoApprove: args.has("--approve"), ens: !args.has("--no-ens"), say: (l) => console.log(l) });
+  console.log(deps.llm ? `Bidding with Claude (${process.env.LLM_MODEL ?? "claude-opus-5-5"}).` : "No ANTHROPIC_API_KEY: agents use the rule-based fallback bid.");
+  const s = await runRound(deps);
   const waiting = s.outcomes.filter((o) => o.schedule && !o.approved);
   if (waiting.length) console.log(`\n${waiting.length} payout(s) wait for approval. Approve with:  npm run approve -- ${waiting.map((o) => o.schedule).join(" ")}`);
-  console.log(`\nAudit log: https://hashscan.io/${cfg.network}/topic/${cfg.topicId}`);
+  console.log(`\nAudit log: https://hashscan.io/${deps.cfg.network}/topic/${deps.cfg.topicId}`);
 }
 
 main().catch((e) => {

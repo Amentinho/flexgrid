@@ -1,6 +1,8 @@
+import "./globals.css";
+
 export const metadata = {
   title: "FLEXGRID — energy flexibility market",
-  description: "AI agents bid to shift energy demand; settled on Hedera, identified with ENS.",
+  description: "AI agents sell energy flexibility to the grid in Spain. Settled on Hedera, named with ENS. Delivery is simulated.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
