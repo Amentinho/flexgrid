@@ -14,6 +14,7 @@
     "sim": "tsx scripts/simulate-rounds.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "@hiero-ledger/sdk": "^2.91.0",
     "next": "^16.5.0",
     "react": "^19.3.1",
