@@ -162,11 +162,11 @@ Findings: official deployments on Sepolia (plus other testnets/mainnets per the 
 ## 11. Task checklist
 
 **(a) Hedera foundation**
-- [ ] Connect/verify `hedera-docs` MCP (still not connected; SDK calls checked against `@hiero-ledger/sdk` type definitions, mirror paths against the docs API reference)
+- [x] Connect/verify `hedera-docs` MCP (connected; account creation checked against it; HashScan URL `hashscan.io/testnet/topic/<id>` confirmed)
 - [x] Project scaffold (Next.js + TS + vitest), `npm test` green
-- [x] Bootstrap script: create grid/escrow/agent ECDSA accounts, FLEX token, audit topic, write ids to `.env` (written; needs a funded operator to run)
+- [x] Bootstrap script: create grid/escrow/agent ECDSA accounts, FLEX token, audit topic, write ids to `.env` (run on testnet: token `0.0.11731669`, topic `0.0.11731671`)
 - [x] HCS logger (schema, ≤1024 B, trim+hash) + mirror-node reader
-- [x] Escrow transfers (lock / release / forfeit) with tx ids (unit-tested; testnet run pending: `npm run smoke:hedera`)
+- [x] Escrow transfers (lock / release / forfeit) with tx ids (unit-tested and run on testnet via `npm run smoke:hedera`: settle + penalty, escrow back to 0, supply conserved)
 **(b) Simulator and auction**
 - [ ] Seeded simulator (baseline/actual, reliability) — tests
 - [ ] Reverse auction (exact subset, cap, ties, partial fill) — tests
