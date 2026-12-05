@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { authorizeAdmin, roundDepsFromEnv } from "@/lib/dashboard/admin";
 import { checkPublic } from "@/lib/dashboard/public";
 import { loadMarketConfig } from "@/lib/hedera/config";
@@ -26,24 +27,48 @@ export async function POST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as { force?: boolean; events?: unknown };
   const ownerEvents = Array.isArray(body.events) ? body.events.filter((x): x is string => typeof x === "string" && x in OWNER_EVENTS) : [];
 
+  // The round must finish even if the visitor closes the tab: it has opened escrow positions that need settling.
+  // So progress lines are best-effort (dropped once the client is gone) and the work is kept alive with after().
   const enc = new TextEncoder();
+  let ctrl: ReadableStreamDefaultController<Uint8Array> | undefined;
+  let gone = false;
+  const say = (line: string) => {
+    if (gone || !ctrl) return;
+    try {
+      ctrl.enqueue(enc.encode(line + "\n"));
+    } catch {
+      gone = true;
+    }
+  };
   const stream = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      running = true;
-      const say = (line: string) => controller.enqueue(enc.encode(line + "\n"));
-      try {
-        const deps = roundDepsFromEnv(process.env, { force: body.force ?? true, ownerEvents, say });
-        say(deps.llm ? "Agents bid with Claude." : "No ANTHROPIC_API_KEY: agents use the rule-based fallback bid.");
-        const s = await runRound(deps);
-        const waiting = s.outcomes.filter((o) => o.schedule && !o.approved).length;
-        say(waiting ? `DONE: ${waiting} payout(s) wait for approval.` : "DONE");
-      } catch (e) {
-        say(`ERROR: ${e instanceof Error ? e.message : String(e)}`);
-      } finally {
-        running = false;
-        controller.close();
-      }
+    start(c) {
+      ctrl = c;
+    },
+    cancel() {
+      gone = true;
     },
   });
+  running = true;
+  const work = (async () => {
+    try {
+      const deps = roundDepsFromEnv(process.env, { force: body.force ?? true, ownerEvents, say });
+      say(deps.llm ? "Agents bid with Claude." : "No ANTHROPIC_API_KEY: agents use the rule-based fallback bid.");
+      const s = await runRound(deps);
+      const waiting = s.outcomes.filter((o) => o.schedule && !o.approved).length;
+      say(waiting ? `DONE: ${waiting} payout(s) wait for approval.` : "DONE");
+    } catch (e) {
+      say(`ERROR: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      running = false;
+      if (!gone) {
+        try {
+          ctrl?.close();
+        } catch {
+          /* already closed */
+        }
+      }
+    }
+  })();
+  after(work);
   return new Response(stream, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no" } });
 }

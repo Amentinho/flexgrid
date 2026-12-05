@@ -97,6 +97,8 @@ export async function runRound(d: RoundDeps): Promise<RoundSummary> {
     await logEvent(op, cfg.topicId, e);
   };
   const summary: RoundSummary = { round, need: null, bids: [], outcomes: [], dropped: [] };
+  /** Contract positions opened this round and not yet settled (agent label -> Hedera account). */
+  const openPositions = new Map<string, string>();
 
   try {
     // 0. State from the public log.
@@ -201,6 +203,7 @@ export async function runRound(d: RoundDeps): Promise<RoundSummary> {
         await log({ v: 1, round, t: "escrow", agent: ens(w.agent), kind: "bond-lock", amount: fromUnits(bondLock.units), tx: openTx });
         await log({ v: 1, round, t: "escrow", agent: ens(w.agent), kind: "payment-lock", amount: fromUnits(w.priceUnits), tx: openTx });
         say(`  ${w.agent}: escrow contract ${ecMode.contractId} pulled the bond from the agent and ${fromUnits(w.priceUnits)} FLEX payment from the grid  ${openTx}`);
+        openPositions.set(w.agent, parties.agent);
         locked.push(w);
         continue;
       }
@@ -272,6 +275,7 @@ export async function runRound(d: RoundDeps): Promise<RoundSummary> {
         const ec = ecMode;
         const account = cfg.agents[o.agent].accountId.toString();
         const s = await ec.settle(round, account, v.committedKWh, v.deliveredKWh);
+        openPositions.delete(o.agent);
         if (s.verified !== v.ok) say(`  ${o.agent}: WARNING the contract's verdict (${s.verified}) differs from the off-chain check (${v.ok})`);
         if (o.transfer.units <= d.thresholdUnits) {
           for (const e of o.events(s.tx)) await log(e);
@@ -394,6 +398,20 @@ export async function runRound(d: RoundDeps): Promise<RoundSummary> {
       }
     }
     return summary;
+  } catch (e) {
+    // A round that breaks after opening contract positions unwinds them: bond back to the agent, payment back to the grid.
+    if (ecMode) {
+      for (const [label, account] of openPositions) {
+        try {
+          const tx = await ecMode.cancel(round, account);
+          await log({ v: 1, round, t: "guardrail", agent: ens(label), rule: "round-aborted-position-cancelled", from: "open", to: "cancelled" }).catch(() => {});
+          say(`  ${label}: round stopped early; the escrow contract returned the bond and the payment  ${tx}`);
+        } catch (c) {
+          say(`  ${label}: could not cancel the open position (${c instanceof Error ? c.message.split("\n")[0] : c})`);
+        }
+      }
+    }
+    throw e;
   } finally {
     for (const c of [op, gridC, escrowC, ...Object.values(agentClients)]) c.close();
   }
