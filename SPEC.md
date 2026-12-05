@@ -98,7 +98,7 @@ One topic, `flexgrid-audit`, with a submit key held by the app (only the market 
  "decidedBy":"llm","model":"claude-haiku-5-5","guardrail":null,"why":"slack 5h before deadline…","whyHash":"…"}
 ```
 
-Event types: `need`, `bid`, `guardrail`, `award`, `escrow`, `reading`, `verify`, `settle`, `penalty`, `approval`, `prune`, `readmit`.
+Event types: `need`, `bid`, `guardrail`, `award`, `escrow`, `reading`, `verify`, `settle`, `penalty`, `approval`, `prune`, `readmit`, `reward` (Bloxchain payout on Sepolia: requested, approved or rejected).
 
 ## 6. ENS layout (Sepolia, ENSv2) — live
 
@@ -163,9 +163,19 @@ Scene by scene, with preparation and fallbacks: [`docs/demo-plan.md`](docs/demo-
 | Escrow is custodial (trusted settlement key) | Weaker trust story | Stated in README; ScheduleCreate variant as stretch |
 | Bloxchain on Hedera | Not listed; ~16.16M gas mint and no official factory there | Phase 2 on Sepolia only (see §10) |
 
-## 10. Phase 2 — Bloxchain (only after slices a–f work)
+## 10. Phase 2 — Bloxchain governed payouts (Sepolia) — live
 
-Findings: official deployments on Sepolia (plus other testnets/mainnets per the networks page, which conflicts with the glossary). **Hedera is not supported**, and deploying it ourselves would not use official addresses. So the governed account would live on **Sepolia**. Proposed shape: the grid's *payout authorisation* account is a Bloxchain governed Account on Sepolia holding a Sepolia budget token. Payouts go only to allowlisted agent addresses (the ones in ENS); a payout to a non-allowlisted address or from an unauthorised role reverts on-chain → the "allowed vs rejected" moment. The Hedera FLEX settlement stays as is; the Sepolia payout is a parallel governed budget leg. Open points: docs describe SDK 1.x while npm is 2.0.x; no per-transaction cap is documented (only allowlists); time lock minimum is 1 day, so the time-lock path cannot finish live in a demo; the Builder Feedback Form URL was not found in the docs.
+Bloxchain has no deployment on Hedera, so the governed account lives on **Sepolia**, as a parallel reward leg next to the Hedera FLEX settlement (which is unchanged).
+
+- **Account:** a BasicAccount minted from the official BasicFactory (addresses from `@bloxchain/contracts/official-deployed-addresses.json`), env `BLOX_ACCOUNT`. Roles: owner = market operator key, broadcaster = escrow key's EVM address (pays gas for meta-transactions), recovery = the project owner's own wallet (`BLOX_RECOVERY`), and a custom role `FLEXGRID_PAYOUT_AGENT` held by the grid agent. Time lock 1 day.
+- **Reward action:** a registered function `flexgridReward(bytes32)` (operation `FLEXGRID_REWARD`). A payout is `executeWithTimeLock(target = agent address, value = wei, selector, memo = round id)`. BasicAccount disables attached payments, so the ETH travels as the call's value to the agent address.
+- **Allowlist = the ENS fleet.** The target whitelist for the reward selector holds exactly the load agents in `flexgrid.fleet`. A prune removes the agent from it in the same round; a readmit adds it back. A payout to any other address reverts on-chain with `TargetNotWhitelisted` (the "rejected" path).
+- **Flow per round:** after verification, the grid agent requests a reward of `BLOX_REWARD_ETH_PER_KWH × delivered kWh` (default 0.00001) for each verified agent → HCS `reward` event `requested` → a human approves on the dashboard (owner signs an EIP-712 meta-approve, broadcaster submits) → `approved` with the Sepolia tx. Rejections are logged as `rejected` with the contract error.
+- **Human approval vs time lock:** the 1-day time lock is the fallback release path; the owner's meta-approve releases immediately, which is what the demo uses.
+- **Setup:** `npm run blox:setup` (idempotent: fund broadcaster and grid agent, mint, register the function, configure roles, sync the allowlist, fund the budget; `--smoke` pays one allowed reward and tries one rejected one). `BLOX_DISABLED=1` or `npm run round -- --no-blox` turns the leg off.
+- **Dashboard:** "Governed payouts" section: allowlist, budget, roles, rewards waiting for approval (Approve button), recent decisions, and "Try to pay X" guard tests for agents that are not on the allowlist (e.g. after a prune).
+
+Docs vs SDK differences found while building it are in `docs/research/findings.md`.
 
 ## 11. Task checklist
 
@@ -199,8 +209,11 @@ Findings: official deployments on Sepolia (plus other testnets/mainnets per the 
 - [x] `GET /api/agents/<label>`: public JSON profile from ENS + HCS
 - [ ] A2A agent cards: not served. A2A 1.0 cards must list a working A2A endpoint (`supportedInterfaces`), which the app does not implement; publishing a card would advertise one that doesn't exist
 **(f) Ship**
-- [ ] Deploy (Vercel), read-only public mode, admin token for writes
-- [ ] README: setup, architecture, decision logic, AI usage, demo script, Hedera vs Sepolia split, business model, go-to-market, roadmap, network-impact estimate
+- [x] Deploy (Vercel), read-only public mode, admin token for writes
+- [x] README: setup, architecture, decision logic, AI usage, demo script, Hedera vs Sepolia split, business model, go-to-market, roadmap, network-impact estimate
 - [ ] Validation: a few external testers on the live link; feedback recorded in `docs/validation.md`
 - [ ] Run the Hedera `validate-submission` skill and fix the top gaps
-**(g) Phase 2 (optional):** Bloxchain governed payout on Sepolia
+**(g) Phase 2 (optional): Bloxchain governed payout on Sepolia**
+- [x] Governed account minted from the official factory; reward function, roles and allowlist configured (`npm run blox:setup`, smoke: allowed payout paid, non-allowlisted payout reverted)
+- [x] Rounds request a reward per verified agent; prune/readmit keep the allowlist equal to the ENS fleet; `reward` HCS events
+- [x] Dashboard: governed payouts section, Approve button, guard test; admin APIs `POST /api/reward/approve`, `POST /api/reward/test`

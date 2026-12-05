@@ -138,6 +138,22 @@ export const readmitEvent = z.object({
   ensTx: z.string().optional(), // Sepolia tx hash of the re-register call
 });
 
+/**
+ * A reward paid through the grid's governed Bloxchain account on Sepolia (phase 2). The grid agent requests it
+ * (the contract checks the recipient against its allowlist); a human approval signature releases it.
+ */
+export const rewardEvent = z.object({
+  ...base,
+  t: z.literal("reward"),
+  agent,
+  state: z.enum(["requested", "approved", "rejected"]),
+  wei: z.string().regex(/^\d+$/),
+  account: z.string().min(1), // governed account address (Sepolia)
+  bloxTx: z.string().optional(), // Bloxchain transaction id inside the account
+  tx: z.string().optional(), // Sepolia tx hash
+  reason: z.string().max(200).optional(), // contract error when rejected
+});
+
 export const flexEvent = z.discriminatedUnion("t", [
   needEvent,
   bidEvent,
@@ -151,6 +167,7 @@ export const flexEvent = z.discriminatedUnion("t", [
   approvalEvent,
   pruneEvent,
   readmitEvent,
+  rewardEvent,
 ]);
 
 export type FlexEvent = z.infer<typeof flexEvent>;

@@ -9,6 +9,9 @@ import { getSpainGrid, describeSpain, type SpainGrid } from "../data/ree";
 import { planNeedSpain } from "../agents/grid";
 import { marketState } from "../market/state";
 import { FLEET } from "../agents/fleet";
+import { GuardController } from "@bloxchain/sdk";
+import { formatEther, getAddress, type Address } from "viem";
+import { REWARD_SELECTOR } from "../blox/governed";
 import { buildRounds, marketTotals, type RoundView } from "./view";
 
 /**
@@ -26,6 +29,8 @@ export interface PublicConfig {
   vault?: string;
   ensParent?: string;
   sepoliaRpc?: string;
+  /** Phase 2: the grid's governed payout account on Sepolia (an address, public). */
+  bloxAccount?: string;
   /** Configured agents (label -> Hedera account), used only if ENS is unreachable. */
   agents: Record<string, string>;
   adminEnabled: boolean;
@@ -52,6 +57,7 @@ export function publicConfig(env: NodeJS.ProcessEnv = process.env): PublicConfig
     vault: env.VAULT_ACCOUNT_ID || undefined,
     ensParent: env.ENS_DISABLED === "1" ? undefined : env.ENS_PARENT_NAME || undefined,
     sepoliaRpc: env.SEPOLIA_RPC_URL || undefined,
+    bloxAccount: env.BLOX_DISABLED === "1" ? undefined : env.BLOX_ACCOUNT || undefined,
     agents,
     adminEnabled: Boolean(env.ADMIN_TOKEN),
   };
@@ -82,7 +88,47 @@ export interface Dashboard {
   accounts: { label: string; account: string; balance?: string }[];
   totals: ReturnType<typeof marketTotals>;
   pendingApprovals: { agent: string; schedule?: string; amount: string; release?: string; round: string }[];
+  governed: GovernedView | null;
   rounds: RoundView[];
+}
+
+export interface GovernedView {
+  account: string;
+  owner?: string;
+  recovery?: string;
+  balanceEth?: string;
+  timeLockDays?: number;
+  /** Labels of the agents the account may pay (its on-chain allowlist), or null if it couldn't be read. */
+  allowlist: string[] | null;
+  pending: { agent: string; wei: string; bloxTx: string; round: string; tx?: string }[];
+  recent: { agent: string; state: string; wei: string; round: string; tx?: string; reason?: string; bloxTx?: string }[];
+}
+
+/** Reads the governed account: public views, and the allowlist read as the owner (reads are role-gated). */
+async function loadGoverned(pub: PublicClient, account: string, fleet: FleetEntry[] | null, events: ReturnType<typeof marketState>, log: { event: import("../hcs/events").FlexEvent }[]): Promise<GovernedView> {
+  const acct = getAddress(account) as Address;
+  const byAddress = new Map((fleet ?? []).filter((f) => f.address).map((f) => [f.address!.toLowerCase(), f.label]));
+  const view: GovernedView = {
+    account: acct,
+    allowlist: null,
+    pending: events.pendingRewards.filter((r) => r.account.toLowerCase() === acct.toLowerCase()).map((r) => ({ agent: r.agent, wei: r.wei, bloxTx: r.bloxTx!, round: r.round, tx: r.tx })),
+    recent: log
+      .map((l) => l.event)
+      .filter((e): e is Extract<typeof e, { t: "reward" }> => e.t === "reward")
+      .slice(-8)
+      .reverse()
+      .map((e) => ({ agent: e.agent, state: e.state, wei: e.wei, round: e.round, tx: e.tx, reason: e.reason, bloxTx: e.bloxTx })),
+  };
+  try {
+    const reader = new GuardController(pub, undefined, acct, sepolia);
+    const [owner, recovery, lock, bal] = await Promise.all([reader.owner(), reader.getRecovery(), reader.getTimeLockPeriodSec(), pub.getBalance({ address: acct })]);
+    Object.assign(view, { owner, recovery, timeLockDays: Number(lock) / 86_400, balanceEth: formatEther(bal) });
+    const targets = await new GuardController(pub, undefined, acct, sepolia, owner).getFunctionWhitelistTargets(REWARD_SELECTOR);
+    view.allowlist = targets.map((t) => byAddress.get(t.toLowerCase()) ?? t);
+  } catch {
+    // leave what could be read
+  }
+  return view;
 }
 
 const ensClient = (rpc?: string) => createPublicClient({ chain: sepolia, transport: http(rpc) }) as PublicClient;
@@ -148,6 +194,7 @@ export async function loadDashboard(cfg = publicConfig(), now = new Date()): Pro
     };
   }
 
+  const governed = cfg.bloxAccount ? await loadGoverned(ensClient(cfg.sepoliaRpc), cfg.bloxAccount, fleet, state, log).catch(() => null) : null;
   const { adminEnabled, network, topicId, tokenId, grid: gridAcct, escrow, vault, ensParent } = cfg;
   return {
     generatedAt: now.toISOString(),
@@ -158,6 +205,7 @@ export async function loadDashboard(cfg = publicConfig(), now = new Date()): Pro
     accounts,
     totals: marketTotals(log),
     pendingApprovals: state.pendingApprovals.map((a) => ({ agent: a.agent, schedule: a.schedule, amount: a.amount, release: a.release, round: a.round })),
+    governed,
     rounds: buildRounds(log),
   };
 }

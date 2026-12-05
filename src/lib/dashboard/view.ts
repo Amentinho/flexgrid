@@ -19,6 +19,8 @@ export interface AgentOutcome {
   penalty?: Ev<"penalty">;
   approvals: Ev<"approval">[];
   pruned?: Ev<"prune">;
+  /** Governed-account reward (phase 2, Sepolia): requested, then approved, or rejected by the contract. */
+  rewards: Ev<"reward">[];
 }
 
 export interface RoundView {
@@ -33,6 +35,9 @@ export interface RoundView {
   /** Short status for the list. */
   status: "bidding" | "unfilled" | "delivering" | "settled" | "awaiting approval";
 }
+
+/** Events that belong to a market round (not readmits or guard tests run by the operator). */
+export const isRoundEvent = (e: FlexEvent) => e.t !== "readmit" && !e.round.startsWith("guard-test-");
 
 export const consensusToIso = (ts: string) => new Date(Number(ts.split(".")[0]) * 1000).toISOString();
 
@@ -49,7 +54,7 @@ export function buildRounds(log: LoggedEvent[], limit = 12): RoundView[] {
   const outcome = (r: RoundView, agent: string) => {
     let o = r.outcomes.find((x) => x.agent === agent);
     if (!o) {
-      o = { agent, kW: 0, price: "0.00", escrow: [], approvals: [] };
+      o = { agent, kW: 0, price: "0.00", escrow: [], approvals: [], rewards: [] };
       r.outcomes.push(o);
     }
     return o;
@@ -57,7 +62,7 @@ export function buildRounds(log: LoggedEvent[], limit = 12): RoundView[] {
 
   for (const le of log) {
     const e = le.event;
-    if (e.t === "readmit") continue; // an operator action between rounds, not part of one
+    if (!isRoundEvent(e)) continue; // operator actions between rounds (readmit, guard tests) are not rounds
     const r = get(le);
     switch (e.t) {
       case "need":
@@ -96,6 +101,9 @@ export function buildRounds(log: LoggedEvent[], limit = 12): RoundView[] {
       case "prune":
         outcome(r, e.agent).pruned = e;
         break;
+      case "reward":
+        outcome(r, e.agent).rewards.push(e);
+        break;
     }
   }
 
@@ -122,7 +130,7 @@ export function marketTotals(log: LoggedEvent[]) {
   let delivered = 0;
   let failed = 0;
   for (const { event: e } of log) {
-    if (e.t !== "readmit") rounds.add(e.round);
+    if (isRoundEvent(e)) rounds.add(e.round);
     if (e.t === "settle") paid += Number(e.paid);
     if (e.t === "penalty") forfeited += Number(e.bondForfeited);
     if (e.t === "verify") {

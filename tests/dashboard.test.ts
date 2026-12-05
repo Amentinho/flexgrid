@@ -81,3 +81,24 @@ describe("readmit in the dashboard view", () => {
     expect(marketTotals(log).rounds).toBe(1);
   });
 });
+
+describe("governed rewards in the dashboard view", () => {
+  const acct = "0x202dbA086191EB7e91D422f17Ea3c15C185404B5";
+  it("attaches reward events to the agent's outcome in that round", () => {
+    const log = [
+      ...round("r6", { wsOk: true }),
+      at({ v: 1, round: "r6", t: "reward", agent: ev, state: "requested", wei: "108000000000000", account: acct, bloxTx: "16" }),
+      at({ v: 1, round: "r6", t: "reward", agent: ev, state: "approved", wei: "108000000000000", account: acct, bloxTx: "16", tx: "0xabc" }),
+    ];
+    const r = buildRounds(log)[0];
+    const outcome = r.outcomes.find((o) => o.agent === ev)!;
+    expect(outcome.rewards.map((x) => x.state)).toEqual(["requested", "approved"]);
+    expect(r.outcomes.find((o) => o.agent === ws)!.rewards).toEqual([]);
+  });
+
+  it("does not show a guard test as a round", () => {
+    const log = [...round("r7"), at({ v: 1, round: "guard-test-1", t: "reward", agent: ws, state: "rejected", wei: "1", account: acct, reason: "TargetNotWhitelisted" })];
+    expect(buildRounds(log).map((r) => r.round)).toEqual(["r7"]);
+    expect(marketTotals(log).rounds).toBe(1);
+  });
+});

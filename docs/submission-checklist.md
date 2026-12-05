@@ -27,6 +27,16 @@ The Hedera validator skill (`hedera-dev/hedera-skills`, hackathon-helper/validat
 | No hard-coded values | ✅ | Agent accounts, mandates and status come from ENS records; contract addresses come from the ENSv2 deployment files and can be overridden by env |
 | Working live demo link | ✅ | https://flexgrid-ashy.vercel.app, published as `agent-endpoint[web]` on `flexgrid.eth` |
 
+## Bloxchain — "Best Governed Agentic App" (optional)
+
+| Requirement | Status | Where |
+|---|---|---|
+| Agent acts through a governed account | ✅ | Grid agent requests rewards from a BasicAccount minted from the official factory on Sepolia |
+| Allowed vs rejected shown on-chain | ✅ | Allowlist = ENS fleet; a reward to a non-allowlisted address reverts `TargetNotWhitelisted` (dashboard "Try to pay …", `npm run blox:setup -- --smoke`) |
+| Human approval | ✅ | Owner signs each release on the dashboard; broadcaster submits; recovery is the project owner's wallet |
+| Show it in the video | ⏳ | `docs/demo-plan.md`, governed payouts scene |
+| Builder feedback | ⏳ | No feedback form URL found in the docs; GitHub Issues/Discussions are the documented channel |
+
 ## ETHGlobal
 
 | Requirement | Status | Where |

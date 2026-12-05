@@ -2,17 +2,21 @@ import { clientFor } from "../hedera/client";
 import { mirrorBaseUrl, type MarketConfig } from "../hedera/config";
 import { logEvent } from "../hcs/logger";
 import { readTopicEvents } from "../hcs/mirror";
+import { FLEET } from "../agents/fleet";
+import type { GovernedMarket } from "../blox/market";
 import type { EnsMarket } from "../ens/market";
 import { marketState } from "./state";
 
 /**
  * Let a pruned agent back into the market. The operator re-issues its ENS subname (same resolver,
- * same records, status-write access restored, back in the fleet record) and logs a `readmit`
- * event to HCS, which clears it from the pruned set and resets its failure history.
+ * same records, status-write access restored, back in the fleet record), puts it back on the governed
+ * payout account's allowlist (phase 2, when configured) and logs a `readmit` event to HCS, which clears
+ * it from the pruned set and resets its failure history.
  */
 export async function readmitAgent(d: {
   cfg: MarketConfig;
   ens?: EnsMarket;
+  blox?: GovernedMarket;
   ensParent: string;
   label: string;
   reason?: string;
@@ -36,6 +40,11 @@ export async function readmitAgent(d: {
     say(`${agent}: re-issuing the ENS subname and restoring its status key...`);
     ensTx = await d.ens.readmit(d.label);
     say(`${agent}: back in the ENS fleet${ensTx ? ` (${ensTx})` : ""}`);
+  }
+  if (d.blox) {
+    const keep = FLEET.map((x) => x.label).filter((l) => l === d.label || !state.pruned.has(`${l}.${d.ensParent}`));
+    const r = await d.blox.allowOnly(keep);
+    if (r.added.length) say(`${agent}: back on the governed payout allowlist (${r.tx})`);
   }
   if (prunedInLog) {
     const op = clientFor(d.cfg.network, d.cfg.operator);

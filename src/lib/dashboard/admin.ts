@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { claudeBidder } from "../agents/llm";
+import { governedMarketFromEnv } from "../blox/market";
 import { ensMarketFromEnv } from "../ens/market";
 import { loadMarketConfig, parseKey } from "../hedera/config";
 import { toUnits } from "../hedera/escrow";
@@ -25,8 +26,9 @@ export function authorizeAdmin(req: { headers: Headers; url: string }, env: Node
 }
 
 /** The same round settings `npm run round` uses, built from env. Shared by the script and the API. */
-export function roundDepsFromEnv(env: NodeJS.ProcessEnv, opts: { force?: boolean; autoApprove?: boolean; ens?: boolean; say?: (l: string) => void } = {}): RoundDeps {
+export function roundDepsFromEnv(env: NodeJS.ProcessEnv, opts: { force?: boolean; autoApprove?: boolean; ens?: boolean; blox?: boolean; say?: (l: string) => void } = {}): RoundDeps {
   const cfg = loadMarketConfig(env);
+  const agentKeys = agentKeysOf(cfg);
   return {
     cfg,
     ensParent: env.ENS_PARENT_NAME || "flexgrid.eth",
@@ -38,7 +40,13 @@ export function roundDepsFromEnv(env: NodeJS.ProcessEnv, opts: { force?: boolean
     autoApprove: opts.autoApprove ?? false,
     forceNeed: opts.force ?? false,
     llm: claudeBidder(),
-    ens: opts.ens === false ? undefined : ensMarketFromEnv(env, Object.fromEntries(Object.entries(cfg.agents).map(([l, a]) => [l, a.key.toStringRaw()]))),
+    ens: opts.ens === false ? undefined : ensMarketFromEnv(env, agentKeys),
+    blox: opts.blox === false ? undefined : governedMarketFromEnv(env, agentKeys),
     say: opts.say,
   };
+}
+
+/** Raw agent keys by label (the same key is the agent's Hedera and Sepolia identity). */
+export function agentKeysOf(cfg: ReturnType<typeof loadMarketConfig>): Record<string, string> {
+  return Object.fromEntries(Object.entries(cfg.agents).map(([l, a]) => [l, a.key.toStringRaw()]));
 }

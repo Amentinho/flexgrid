@@ -15,6 +15,8 @@ export interface MarketState {
   clearingPerKWh: number[];
   /** Vault releases still waiting for the approver. */
   pendingApprovals: Extract<FlexEvent, { t: "approval" }>[];
+  /** Governed-account rewards requested but not yet approved (phase 2, Sepolia). */
+  pendingRewards: Extract<FlexEvent, { t: "reward" }>[];
 }
 
 export function marketState(events: FlexEvent[], recent = 5): MarketState {
@@ -23,6 +25,7 @@ export function marketState(events: FlexEvent[], recent = 5): MarketState {
   const hoursByRound = new Map<string, number>();
   const clearing: number[] = [];
   const pending = new Map<string, Extract<FlexEvent, { t: "approval" }>>();
+  const rewards = new Map<string, Extract<FlexEvent, { t: "reward" }>>();
 
   for (const e of events) {
     switch (e.t) {
@@ -40,6 +43,13 @@ export function marketState(events: FlexEvent[], recent = 5): MarketState {
       case "prune":
         pruned.add(e.agent);
         break;
+      case "reward": {
+        if (!e.bloxTx) break;
+        const key = `${e.account.toLowerCase()}:${e.bloxTx}`;
+        if (e.state === "requested") rewards.set(key, e);
+        else rewards.delete(key);
+        break;
+      }
       case "readmit":
         // A fresh start: the old outcomes stay on the log but no longer count towards pruning.
         pruned.delete(e.agent);
@@ -52,5 +62,5 @@ export function marketState(events: FlexEvent[], recent = 5): MarketState {
         break;
     }
   }
-  return { histories, pruned, clearingPerKWh: clearing.slice(-recent), pendingApprovals: [...pending.values()] };
+  return { histories, pruned, clearingPerKWh: clearing.slice(-recent), pendingApprovals: [...pending.values()], pendingRewards: [...rewards.values()] };
 }

@@ -68,3 +68,25 @@ describe("readmit", () => {
     expect(() => encodeEvent(readmit)).not.toThrow();
   });
 });
+
+describe("governed rewards (Bloxchain, Sepolia)", () => {
+  const acct = "0x202dbA086191EB7e91D422f17Ea3c15C185404B5";
+  const reward = (state: "requested" | "approved" | "rejected", bloxTx?: string): FlexEvent =>
+    ({ v: 1, round: "r9", t: "reward", agent: "ev.flexgrid.eth", state, wei: "108000000000000", account: acct, ...(bloxTx ? { bloxTx } : {}) }) as FlexEvent;
+
+  it("keeps a requested reward pending until it is approved", () => {
+    expect(marketState([reward("requested", "15"), reward("requested", "16")]).pendingRewards.map((r) => r.bloxTx)).toEqual(["15", "16"]);
+    // the account address may come back in a different case: still the same reward
+    const approved = { ...reward("approved", "15"), account: acct.toLowerCase() } as FlexEvent;
+    expect(marketState([reward("requested", "15"), reward("requested", "16"), approved]).pendingRewards.map((r) => r.bloxTx)).toEqual(["16"]);
+  });
+
+  it("never lists a rejected request as pending", () => {
+    expect(marketState([reward("rejected")]).pendingRewards).toEqual([]);
+  });
+
+  it("rejects a wei amount that is not whole digits", () => {
+    expect(() => encodeEvent({ ...reward("requested", "1"), wei: "0.1" } as FlexEvent)).toThrow();
+    expect(() => encodeEvent(reward("requested", "1"))).not.toThrow();
+  });
+});

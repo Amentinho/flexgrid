@@ -1,0 +1,59 @@
+import { explainError } from "@bloxchain/sdk";
+import { getAddress, type Address } from "viem";
+import { evmAddressOf } from "../ens/chain";
+import { governedFromEnv, type Governed } from "./env";
+import { allowedRecipients, approvePayout, requestPayout, syncAllowlist } from "./governed";
+
+/**
+ * What a market round needs from the governed payout account, behind a small interface so rounds stay
+ * testable. Agents are addressed by label; their Sepolia address is the one their own key controls
+ * (the same address that owns their ENS name).
+ */
+export interface GovernedMarket {
+  account(): Promise<string>;
+  rewardWei(deliveredKWh: number): bigint;
+  /** Grid agent requests a reward. Resolves `{ ok: false, reason }` when the contract refuses it. */
+  request(label: string, wei: bigint, round: string): Promise<{ ok: true; bloxTx: string; tx: string } | { ok: false; reason: string }>;
+  /** Human approval (owner signature, broadcaster submits); executes the payout. */
+  approve(bloxTx: string): Promise<string>;
+  /** Keep the on-chain allowlist equal to these labels (the load agents in the ENS fleet). */
+  allowOnly(labels: string[]): Promise<{ tx: string | null; added: string[]; removed: string[] }>;
+  allowed(): Promise<string[]>;
+}
+
+export function governedMarket(g: Governed, agentKeys: Record<string, string>): GovernedMarket {
+  const addressOf = (label: string) => getAddress(evmAddressOf(agentKeys[label])) as Address;
+  const labelOf = (address: string) => Object.keys(agentKeys).find((l) => addressOf(l).toLowerCase() === address.toLowerCase()) ?? address;
+  let acct: Address | undefined;
+  const account = async () => (acct ??= await g.account());
+  return {
+    account,
+    rewardWei: (kWh) => (g.rewardWeiPerKWh * BigInt(Math.round(kWh * 1000))) / 1000n,
+    async request(label, wei, round) {
+      if (!agentKeys[label]) return { ok: false, reason: `unknown agent ${label}` };
+      try {
+        const r = await requestPayout(g.c, await account(), addressOf(label), wei, round);
+        return { ok: true, bloxTx: r.txId.toString(), tx: r.tx };
+      } catch (e) {
+        const why = explainError(e);
+        return { ok: false, reason: why.errorName === "Unknown" ? why.message.split("\n")[0].slice(0, 200) : why.errorName };
+      }
+    },
+    async approve(bloxTx) {
+      return approvePayout(g.c, await account(), BigInt(bloxTx));
+    },
+    async allowOnly(labels) {
+      const r = await syncAllowlist(g.c, await account(), labels.filter((l) => agentKeys[l]).map(addressOf));
+      return { tx: r.tx, added: r.added.map(labelOf), removed: r.removed.map(labelOf) };
+    },
+    async allowed() {
+      return (await allowedRecipients(g.c, await account())).map(labelOf);
+    },
+  };
+}
+
+/** The governed payout leg when configured (BLOX_RECOVERY and keys), else undefined. */
+export function governedMarketFromEnv(env: NodeJS.ProcessEnv, agentKeys: Record<string, string>): GovernedMarket | undefined {
+  const g = governedFromEnv(env);
+  return g ? governedMarket(g, agentKeys) : undefined;
+}

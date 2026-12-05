@@ -5,6 +5,7 @@ When the Spanish grid is at its most expensive hour, some electricity use can wa
 - **Live demo:** [https://flexgrid-ashy.vercel.app](https://flexgrid-ashy.vercel.app) (read-only for visitors; also published in ENS as `agent-endpoint[web]` on `flexgrid.eth`)
 - **Hedera testnet:** FLEX token [`0.0.11731669`](https://hashscan.io/testnet/token/0.0.11731669) · audit log (HCS topic) [`0.0.11731671`](https://hashscan.io/testnet/topic/0.0.11731671)
 - **ENS (Sepolia, ENSv2):** [`flexgrid.eth`](https://sepolia.app.ens.domains/flexgrid.eth) with one subname per agent
+- **Bloxchain governed account (Sepolia):** [`0x202dbA086191EB7e91D422f17Ea3c15C185404B5`](https://sepolia.etherscan.io/address/0x202dbA086191EB7e91D422f17Ea3c15C185404B5): rewards only to allowlisted agents, released by a human signature
 
 > **Simulated vs real.** Grid prices, demand, CO2 and weather are **live public data** (Red Eléctrica de España, Open-Meteo), with labelled recorded fallbacks. The **meter readings are SIMULATED**: a seeded, deterministic simulator models each device minute by minute. Every token transfer, HCS message and ENS record is real, on public testnets. FLEX is a test token with no real value; the app treats it as notionally worth €1.
 
@@ -71,6 +72,15 @@ flexgrid.eth                 operator's Permissioned Resolver
 - **Consequences are on-chain.** Prune = revoke that write access, `unregister` the subname (it stops resolving) and drop it from the fleet record. Readmit reverses it. Both are also logged to HCS.
 - Built against the deployed ENSv2 Sepolia contracts; where the docs differed from the deployed ABIs we followed the deployment files (notes in [`docs/research/findings.md`](docs/research/findings.md)).
 
+## Governed payouts (Bloxchain on Sepolia)
+
+On top of the FLEX settlement, the grid holds a small reward budget in a **Bloxchain governed account** on Sepolia (Bloxchain has no Hedera deployment, so this leg runs on Sepolia next to ENS).
+
+- **Who can do what is on-chain.** The grid agent holds a custom role that can only *request* a reward. The market operator (owner) must sign to release it; a separate broadcaster key submits the signed approval and pays the gas. The project owner's own wallet is the recovery role.
+- **Who can be paid is the ENS fleet.** The account's allowlist for the reward function holds exactly the load agents in `flexgrid.fleet`. When the market prunes an agent it also removes it from the allowlist, and a readmit adds it back. A reward to any other address is **refused by the contract** (`TargetNotWhitelisted`), and the refusal is logged to HCS.
+- **Per round:** each verified agent gets a reward request of `0.00001 ETH × delivered kWh` (Sepolia test ETH). The dashboard's "Governed payouts" section lists the requests; clicking **Approve** releases one. "Try to pay …" buttons show the rejection for an agent that is not on the allowlist.
+- The account was minted from Bloxchain's official factory. Setup is one idempotent script, `npm run blox:setup`. Where the SDK differed from the docs is noted in [`docs/research/findings.md`](docs/research/findings.md).
+
 ## Architecture
 
 ```
@@ -89,7 +99,7 @@ flexgrid.eth                 operator's Permissioned Resolver
                      mirror node ──► dashboard (rounds, balances, histories rebuilt from HCS)
 ```
 
-One Next.js (App Router, TypeScript) app holds the UI, the API routes and the agents. Agents are separate modules with their own keys, mandates and private costs; they only see the public need and outcomes. Code map: `src/lib/agents` (grid planning, bidding, guardrails, Agent Kit bond), `src/lib/market` (round, auction, verification, state from HCS, readmit), `src/lib/sim` (simulated devices and meter), `src/lib/hedera` (HTS, escrow, vault, schedules), `src/lib/hcs` (events, logger, mirror reader), `src/lib/ens` (ENSv2 contracts, records, prune/readmit), `src/lib/data` (REE, weather, GB option), `src/app` (dashboard and API). The full design and checklist are in [`SPEC.md`](SPEC.md).
+One Next.js (App Router, TypeScript) app holds the UI, the API routes and the agents. Agents are separate modules with their own keys, mandates and private costs; they only see the public need and outcomes. Code map: `src/lib/agents` (grid planning, bidding, guardrails, Agent Kit bond), `src/lib/market` (round, auction, verification, state from HCS, readmit), `src/lib/sim` (simulated devices and meter), `src/lib/hedera` (HTS, escrow, vault, schedules), `src/lib/hcs` (events, logger, mirror reader), `src/lib/ens` (ENSv2 contracts, records, prune/readmit), `src/lib/blox` (Bloxchain governed account: setup, reward requests, approvals, allowlist), `src/lib/data` (REE, weather, GB option), `src/app` (dashboard and API). The full design and checklist are in [`SPEC.md`](SPEC.md).
 
 ## Why it matters, and what's next
 
@@ -124,6 +134,7 @@ npm run dev                  # dashboard on http://localhost:3000
 | `npm run round` | One real round on testnet (`--force` to plan from a recorded day, `--approve`, `--no-ens`) |
 | `npm run approve` | List payouts waiting in the vault, or approve one by schedule id |
 | `npm run readmit -- workshop` | Let a pruned agent back in |
+| `npm run blox:setup` | Create and configure the Bloxchain governed account on Sepolia (`--smoke` for one allowed and one refused payout); `npm run round -- --no-blox` skips this leg |
 | `npm run smoke:hedera` / `smoke:bond` / `smoke:approval` | Testnet checks of escrow, Agent Kit bond policies and the scheduled vault payout |
 
 Set `GRID_REGION=GB` to run on Great Britain data instead (carbon intensity and Elexon, London weather).
@@ -135,14 +146,15 @@ Set `GRID_REGION=GB` to run on Great Britain data instead (carbon intensity and 
 - Meter readings are simulated; the escrow and simulator are run by one trusted settlement service.
 - All agents run inside one app process (separate keys and information, shared server).
 - REE publishes CO2 per day only, so CO2 is a daily average, not hourly.
-- Payout approval uses a server-held approver key in the demo.
+- Payout approval uses a server-held approver key in the demo (both the Hedera vault and the Bloxchain owner key).
+- The Bloxchain reward is a separate Sepolia leg; FLEX settlement on Hedera does not depend on it.
 
 ## AI usage
 
 This project was built with **Claude Code** (Anthropic, model Claude Opus 5.5) as the coding agent, directed by the project owner, who is not a developer.
 
 - **What the owner did:** wrote the brief ([`docs/prompts/01-kickoff.md`](docs/prompts/01-kickoff.md)), chose the product direction (Spain and euros, the four devices, readmit), set the security rules (no secrets in git, docs-first, simulator labelled), created and funded the testnet and Sepolia wallets, ran the commands, and reviewed each slice in the browser.
-- **What Claude Code did:** read the Hedera docs (through the `hedera-docs` MCP server), the ENS docs and the ENSv2 deployment files, and recorded what it found and where the docs differed from what was deployed ([`docs/research/`](docs/research/)); wrote [`SPEC.md`](SPEC.md) and kept it current; wrote the code and tests; ran testnet and Sepolia transactions with the owner's keys from `.env`; debugged against live chains.
+- **What Claude Code did:** read the Hedera docs (through the `hedera-docs` MCP server), the ENS docs and the ENSv2 deployment files, the Bloxchain docs and SDK source, and recorded what it found and where the docs differed from what was deployed ([`docs/research/`](docs/research/)); wrote [`SPEC.md`](SPEC.md) and kept it current; wrote the code and tests; ran testnet and Sepolia transactions with the project keys from `.env` (the owner's personal wallet key never left their wallet; it is only the Bloxchain recovery address); debugged against live chains.
 - **AI at runtime:** load agents can decide bids with Claude (`claude-opus-5-5` by default, `LLM_MODEL` to change), using structured output. Guardrails in code re-check every number, and a deterministic fallback takes over without a key or on any error. Each bid on HCS says which one decided.
 - **Prompts and planning notes** are in [`docs/`](docs/).
 

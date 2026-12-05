@@ -1,0 +1,24 @@
+import { agentKeysOf, authorizeAdmin } from "@/lib/dashboard/admin";
+import { governedMarketFromEnv } from "@/lib/blox/market";
+import { loadMarketConfig } from "@/lib/hedera/config";
+import { guardTest } from "@/lib/market/rewards";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 120;
+
+/** Admin: the grid agent tries to reward an agent outside the fleet; the contract should refuse. Body: { "agent": "workshop" } */
+export async function POST(req: Request) {
+  const auth = authorizeAdmin(req);
+  if (!auth.ok) return Response.json({ error: auth.error }, { status: auth.status });
+  const { agent } = (await req.json().catch(() => ({}))) as { agent?: string };
+  try {
+    const cfg = loadMarketConfig();
+    if (!agent || !cfg.agents[agent]) return Response.json({ error: "agent label required, e.g. workshop" }, { status: 400 });
+    const blox = governedMarketFromEnv(process.env, agentKeysOf(cfg));
+    if (!blox) return Response.json({ error: "The governed payout account is not configured (BLOX_RECOVERY)." }, { status: 500 });
+    const r = await guardTest({ cfg, blox, ensParent: process.env.ENS_PARENT_NAME || "flexgrid.eth", label: agent });
+    return Response.json(r, { status: r.ok ? 200 : 409 });
+  } catch (e) {
+    return Response.json({ error: e instanceof Error ? e.message.split("\n")[0] : String(e) }, { status: 500 });
+  }
+}

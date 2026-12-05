@@ -49,6 +49,16 @@ Note on method: the `hedera-docs` MCP server was **not connected** in the sessio
 - **Governed account:** SecureOwnable + RuntimeRBAC + GuardController. Time lock 1–90 days (so the "time-lock review" path cannot complete within a demo; the allowed path must be the meta-tx/role path). Allowlists per function selector ("allowed recipients/payees/contracts"); empty list allows nothing. No per-transaction spending cap documented.
 - **Builder Feedback Form:** URL not found in the docs; support page points to GitHub Issues/Discussions.
 
+## Bloxchain v2 in practice (what the live Sepolia build showed)
+
+- **SDK 2.0.2 vs the docs (1.x):** `encodeCreateRole(client, def, name, maxWallets)` takes no permissions (grant them in a separate action); meta-transactions are signed as EIP-712 typed data (`signMetaTransactionWithWallet`); `createMetaTxParams` takes a duration in seconds. Role-gated reads need a caller that holds a role (we read as the owner).
+- **BasicAccount disables attached payments:** `executeWithPayment` reverts `NotSupported`, and allowlist entries for the attached-payment recipient are rejected. Our payout is therefore a registered function `flexgridReward(bytes32)` called on the agent's own address with the ETH as the call's value; the target allowlist per selector is the guard.
+- **Every action needs three things:** a registered function schema, a whitelisted target for the selector, and role permissions on both the execution selector and its handler selector. Missing any one fails.
+- **A meta-transaction can mine "successfully" while its inner work failed.** The outer call succeeds and the account records the inner operation as FAILED. We check the inner outcome after every call.
+- **Gas:** the outer gas must not be auto-estimated (the estimate settles on the cheap path where the inner call runs out of gas). We simulate the inner call as the account, set its limit to about twice the measured use, and pass an explicit outer limit.
+- **Batch size:** a six-action role-config batch failed inside the account although a simulation as the account passed; split into small batches, each succeeds. Setup is idempotent so it can be re-run.
+- **Time lock:** 1–90 days. The owner's meta-approve releases a request immediately and is not held to the time lock, so a live demo uses that path.
+
 ## Hedera Agent Kit: docs vs installed package (v4.2.0)
 Checked the JS hooks-and-policies page against the code in `node_modules/@hashgraph/hedera-agent-kit`:
 - Tool method names carry a `_tool` suffix in the package (`transfer_fungible_token_tool`); the docs examples use `transfer_hbar`, `delete_account`. Use the exported constants (`TRANSFER_FUNGIBLE_TOKEN_TOOL`).

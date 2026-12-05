@@ -19,12 +19,14 @@ function links(network: string) {
     schedule: (id: string) => `${hs}/schedule/${id}`,
     ens: (name: string) => `https://sepolia.app.ens.domains/${name}`,
     eth: (addr: string) => `https://sepolia.etherscan.io/address/${addr}`,
+    etx: (hash: string) => `https://sepolia.etherscan.io/tx/${hash}`,
   };
 }
 type Links = ReturnType<typeof links>;
 
 const short = (s: string, n = 6) => (s.length > n * 2 + 3 ? `${s.slice(0, n + 2)}…${s.slice(-n)}` : s);
 const label = (ens: string) => ens.split(".")[0];
+const eth = (wei: string) => (Number(wei) / 1e18).toFixed(6).replace(/0+$/, "").replace(/\.$/, "");
 
 export function Dashboard() {
   const [view, setView] = useState<View | null>(null);
@@ -99,6 +101,37 @@ export function Dashboard() {
       const body = await res.json().catch(() => ({}));
       if (res.status === 401 || res.status === 403) setNeedToken(true);
       setLog((l) => l + (res.ok ? `Approved ${schedule}: payout executed ${body.tx}\n` : `Approval of ${schedule} failed: ${body.error}\n`));
+    } finally {
+      setBusy(null);
+      setTimeout(refresh, 4000);
+    }
+  }
+
+  async function post(path: string, body: unknown) {
+    const res = await fetch(path, { method: "POST", headers: headers(), body: JSON.stringify(body) });
+    const json = await res.json().catch(() => ({}));
+    if (res.status === 401 || res.status === 403) setNeedToken(true);
+    return { res, json };
+  }
+
+  async function approveReward(bloxTx: string) {
+    setBusy(`reward:${bloxTx}`);
+    setLog((l) => l + `Signing approval of governed reward ${bloxTx} (owner signs, broadcaster submits on Sepolia)…\n`);
+    try {
+      const { res, json } = await post("/api/reward/approve", { bloxTx });
+      setLog((l) => l + (res.ok ? `Reward ${bloxTx} to ${label(json.agent)} approved and paid: ${json.tx}\n` : `Approval of reward ${bloxTx} failed: ${json.error}\n`));
+    } finally {
+      setBusy(null);
+      setTimeout(refresh, 4000);
+    }
+  }
+
+  async function guardTest(agent: string) {
+    setBusy(`guard:${agent}`);
+    setLog((l) => l + `Grid agent tries to reward ${agent}, who is not on the governed account's allowlist…\n`);
+    try {
+      const { res, json } = await post("/api/reward/test", { agent });
+      setLog((l) => l + (res.ok ? `Rejected on-chain by the Bloxchain account: ${json.reason}. Logged to HCS.\n` : `Guard test: ${json.error}\n`));
     } finally {
       setBusy(null);
       setTimeout(refresh, 4000);
@@ -214,6 +247,8 @@ export function Dashboard() {
         </p>
       </section>
 
+      {view.governed && <Governed g={view.governed} agents={view.agents.map((a) => a.label)} L={L} busy={busy} onApprove={approveReward} onTest={guardTest} />}
+
       <section className="card">
         <div className="row spread">
           <h2>Rounds</h2>
@@ -307,6 +342,76 @@ function AgentCard({ a, L, onReadmit, busy }: { a: DashboardAgent; L: Links; onR
   );
 }
 
+function Governed({ g, agents, L, busy, onApprove, onTest }: { g: NonNullable<View["governed"]>; agents: string[]; L: Links; busy: string | null; onApprove: (bloxTx: string) => void; onTest: (agent: string) => void }) {
+  const outside = g.allowlist ? agents.filter((a) => !g.allowlist!.includes(a)) : [];
+  return (
+    <section className="card">
+      <div className="row spread">
+        <h2>Governed payouts <span className="muted small">· Bloxchain account on Sepolia</span></h2>
+        <a className="small" href={L.eth(g.account)} target="_blank" rel="noreferrer">{short(g.account)}</a>
+      </div>
+      <p className="small muted">
+        After each verified delivery the grid agent asks the grid&apos;s governed account for a reward. The account only lets it pay agents on its allowlist, which mirrors the ENS fleet; anything else is refused by the contract. Every payout then waits for a human approval signature.
+      </p>
+      <dl className="kv">
+        <dt>allowlist</dt>
+        <dd>{g.allowlist ? (g.allowlist.length ? g.allowlist.map((a) => <span key={a} className="badge good" style={{ marginRight: 4 }}>{a}</span>) : "nobody") : "unreadable"}</dd>
+        {g.balanceEth && (<><dt>budget</dt><dd>{Number(g.balanceEth).toFixed(4)} Sepolia ETH</dd></>)}
+        <dt>roles</dt>
+        <dd>
+          grid agent requests · owner {g.owner && <a className="mono" href={L.eth(g.owner)} target="_blank" rel="noreferrer">{short(g.owner, 4)}</a>} approves · recovery {g.recovery && <a className="mono" href={L.eth(g.recovery)} target="_blank" rel="noreferrer">{short(g.recovery, 4)}</a>}
+          {g.timeLockDays !== undefined && <> · time lock {g.timeLockDays} day{g.timeLockDays === 1 ? "" : "s"}</>}
+        </dd>
+      </dl>
+
+      {g.pending.length > 0 && (
+        <table style={{ marginTop: 10 }}>
+          <thead><tr><th>Waiting for approval</th><th>Reward</th><th>Round</th><th></th></tr></thead>
+          <tbody>
+            {g.pending.map((p) => (
+              <tr key={p.bloxTx}>
+                <td>{label(p.agent)}</td>
+                <td>{eth(p.wei)} ETH {p.tx && <a href={L.etx(p.tx)} target="_blank" rel="noreferrer">request</a>}</td>
+                <td className="mono">{p.round}</td>
+                <td><button onClick={() => onApprove(p.bloxTx)} disabled={busy === `reward:${p.bloxTx}`}>{busy === `reward:${p.bloxTx}` ? "Signing…" : "Approve"}</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {outside.length > 0 && (
+        <div className="row" style={{ marginTop: 10 }}>
+          <span className="small muted">Not on the allowlist:</span>
+          {outside.map((a) => (
+            <button key={a} onClick={() => onTest(a)} disabled={busy === `guard:${a}`}>{busy === `guard:${a}` ? "Trying…" : `Try to pay ${a}`}</button>
+          ))}
+          <span className="small muted">the contract should refuse</span>
+        </div>
+      )}
+
+      {g.recent.length > 0 && (
+        <details className="small" style={{ marginTop: 10 }}>
+          <summary>Recent reward decisions</summary>
+          <table>
+            <tbody>
+              {g.recent.map((r, i) => (
+                <tr key={i}>
+                  <td>{label(r.agent)}</td>
+                  <td>{r.state === "rejected" ? <span className="badge bad">✕ rejected by contract</span> : r.state === "approved" ? <span className="badge good">✓ paid</span> : <span className="badge sim">waiting</span>}</td>
+                  <td>{eth(r.wei)} ETH</td>
+                  <td className="muted">{r.reason ?? r.round}</td>
+                  <td>{r.tx && <a href={L.etx(r.tx)} target="_blank" rel="noreferrer">tx</a>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      )}
+    </section>
+  );
+}
+
 const statusBadge: Record<RoundView["status"], string> = {
   settled: "badge good",
   "awaiting approval": "badge sim",
@@ -362,6 +467,20 @@ function Round({ r, L, open }: { r: RoundView; L: Links; open: boolean }) {
                     {o.settle && <>paid {o.settle.paid} + bond back {o.settle.bondReturned} · <a href={L.tx(o.settle.tx)} target="_blank" rel="noreferrer">tx</a></>}
                     {o.penalty && <>bond {o.penalty.bondForfeited} forfeited, {o.penalty.refunded} refunded to grid · <a href={L.tx(o.penalty.tx)} target="_blank" rel="noreferrer">tx</a></>}
                     {!o.settle && !o.penalty && required && !approved && <>held in vault, waiting for approval · <a href={L.schedule(required.schedule ?? "")} target="_blank" rel="noreferrer">schedule</a></>}
+                    {(() => {
+                      const paid = o.rewards.find((x) => x.state === "approved");
+                      const asked = o.rewards.find((x) => x.state === "requested");
+                      const no = o.rewards.find((x) => x.state === "rejected");
+                      const w = paid ?? asked ?? no;
+                      if (!w) return null;
+                      const tx = (paid ?? asked)?.tx;
+                      return (
+                        <div className="muted">
+                          Bloxchain reward {eth(w.wei)} ETH: {paid ? "approved and paid" : asked ? "waiting for approval" : `rejected (${no?.reason})`}
+                          {tx && <> · <a href={L.etx(tx)} target="_blank" rel="noreferrer">tx</a></>}
+                        </div>
+                      );
+                    })()}
                   </td>
                 </tr>
               );

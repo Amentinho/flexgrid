@@ -18,10 +18,13 @@
     "approve": "tsx scripts/approve.ts",
     "ens:setup": "tsx scripts/ens-setup.ts",
     "readmit": "tsx scripts/readmit.ts",
-    "vercel:env": "tsx scripts/vercel-env.ts"
+    "vercel:env": "tsx scripts/vercel-env.ts",
+    "blox:setup": "tsx scripts/blox-setup.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
+    "@bloxchain/contracts": "2.0.0",
+    "@bloxchain/sdk": "2.0.2",
     "@hashgraph/hedera-agent-kit": "^4.2.0",
     "@hiero-ledger/sdk": "^2.91.0",
     "next": "^16.5.0",

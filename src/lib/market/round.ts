@@ -7,6 +7,7 @@ import { planNeed, planNeedSpain, type NeedPlan } from "../agents/grid";
 import { getCarbonForecast, recordedCarbon } from "../data/carbon";
 import { getGridSnapshot } from "../data/elexon";
 import { getSpainGrid, recordedSpain } from "../data/ree";
+import type { GovernedMarket } from "../blox/market";
 import type { EnsMarket } from "../ens/market";
 import { simulateDeviceDelivery } from "../sim/devices";
 import { getWeather, meanTemp } from "../data/weather";
@@ -45,6 +46,8 @@ export interface RoundDeps {
   forceNeed?: boolean;
   /** ENS identity (Sepolia): who may bid, pruning, and each agent's self-reported status. Optional. */
   ens?: EnsMarket;
+  /** Phase 2: the grid's governed payout account (Bloxchain, Sepolia) for delivery rewards. Optional. */
+  blox?: GovernedMarket;
   say?: (line: string) => void;
 }
 
@@ -260,6 +263,38 @@ export async function runRound(d: RoundDeps): Promise<RoundSummary> {
       }
       await Promise.all(statusJobs);
     }
+
+    // 7. Governed rewards (Bloxchain, Sepolia): newly pruned agents leave the account's allowlist; the grid
+    //    agent requests a reward for each verified delivery, which waits for a human approval signature.
+    if (d.blox) {
+      try {
+        const account = await d.blox.account();
+        const newlyPruned = outcomes.filter((o) => o.standing.prune).map((o) => o.agent);
+        if (newlyPruned.length) {
+          const keep = FLEET.map((x) => x.label).filter((l) => !newlyPruned.includes(l) && !state.pruned.has(ens(l)));
+          const r = await d.blox.allowOnly(keep);
+          if (r.removed.length) say(`  Bloxchain: ${r.removed.join(", ")} removed from the payout allowlist (${r.tx})`);
+        }
+        for (const o of outcomes.filter((x) => x.verification.ok && !x.standing.prune)) {
+          const wei = d.blox.rewardWei(o.verification.deliveredKWh);
+          const r = await d.blox.request(o.agent, wei, round);
+          if (!r.ok) {
+            await log({ v: 1, round, t: "reward", agent: ens(o.agent), state: "rejected", wei: wei.toString(), account, reason: r.reason.slice(0, 200) });
+            say(`  Bloxchain: reward to ${o.agent} rejected by the contract (${r.reason})`);
+            continue;
+          }
+          await log({ v: 1, round, t: "reward", agent: ens(o.agent), state: "requested", wei: wei.toString(), account, bloxTx: r.bloxTx, tx: r.tx });
+          say(`  Bloxchain: grid agent requested a ${formatWei(wei)} ETH reward for ${o.agent}; waits for approval (tx ${r.bloxTx})`);
+          if (d.autoApprove) {
+            const tx = await d.blox.approve(r.bloxTx);
+            await log({ v: 1, round, t: "reward", agent: ens(o.agent), state: "approved", wei: wei.toString(), account, bloxTx: r.bloxTx, tx });
+            say(`  Bloxchain: reward to ${o.agent} approved and paid (${tx})`);
+          }
+        }
+      } catch (e) {
+        say(`  Bloxchain: reward step failed (${e instanceof Error ? e.message.split("\n")[0] : e}); Hedera settlement is unaffected`);
+      }
+    }
     return summary;
   } finally {
     for (const c of [op, gridC, escrowC, ...Object.values(agentClients)]) c.close();
@@ -287,6 +322,8 @@ export async function approvePending(
     if (!logClient) lc.close();
   }
 }
+
+const formatWei = (wei: bigint) => (Number(wei) / 1e18).toFixed(6);
 
 export type Region = "ES" | "GB";
 
