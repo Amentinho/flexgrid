@@ -2,7 +2,7 @@
 
 When the Spanish grid is at its most expensive hour, some electricity use can wait: an EV can pause charging, a heat pump can coast, a water heater can hold. FLEXGRID is a market where a **grid agent** buys that flexibility and **load agents** compete to sell it. Agents bid in a reverse auction, the winners lock a bond and shed load, and they are paid in an HTS token **only if the reduction is verified**. Agents that keep failing lose their ENS name and their place in the market.
 
-- **Live demo:** _link added after deployment_
+- **Live demo:** [https://flexgrid-ashy.vercel.app](https://flexgrid-ashy.vercel.app) (read-only for visitors; also published in ENS as `agent-endpoint[web]` on `flexgrid.eth`)
 - **Hedera testnet:** FLEX token [`0.0.11731669`](https://hashscan.io/testnet/token/0.0.11731669) · audit log (HCS topic) [`0.0.11731671`](https://hashscan.io/testnet/topic/0.0.11731671)
 - **ENS (Sepolia, ENSv2):** [`flexgrid.eth`](https://sepolia.app.ens.domains/flexgrid.eth) with one subname per agent
 

@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { parse } from "dotenv";
 
 const SKIP = new Set(["BOOTSTRAP_HBAR_PER_ACCOUNT", "NODE_ENV"]);
-const isSecret = (name: string) => /KEY|TOKEN|SECRET|RPC_URL/.test(name);
+const isSecret = (name: string) => /(_KEY|_TOKEN|SECRET)$|KEYS_JSON|RPC_URL/.test(name);
 
 const env = parse(readFileSync(".env"));
 const names = Object.keys(env).filter((n) => env[n] !== "" && !SKIP.has(n));

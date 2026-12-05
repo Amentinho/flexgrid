@@ -25,7 +25,7 @@ The Hedera validator skill (`hedera-dev/hedera-skills`, hackathon-helper/validat
 | ENS materially improves identity or discoverability | ✅ | Fleet record decides who bids; agents write their own status; prune and readmit change the names on-chain |
 | Names resolve | ✅ | `flexgrid.eth` and five subnames on Sepolia (ENSv2), read through the Universal Resolver |
 | No hard-coded values | ✅ | Agent accounts, mandates and status come from ENS records; contract addresses come from the ENSv2 deployment files and can be overridden by env |
-| Working live demo link | ⏳ | Deploy to Vercel, then publish it as `agent-endpoint[web]` with `npm run ens:setup` |
+| Working live demo link | ✅ | https://flexgrid-ashy.vercel.app, published as `agent-endpoint[web]` on `flexgrid.eth` |
 
 ## ETHGlobal
 
