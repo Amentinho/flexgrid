@@ -135,10 +135,10 @@ export function Dashboard() {
 
   async function guardTest(agent: string) {
     setBusy(`guard:${agent}`);
-    setLog((l) => l + `Grid agent tries to reward ${agent}, who is not on the governed account's allowlist…\n`);
+    setLog((l) => l + `Grid agent tries to reward ${agent === "outsider" ? "an address outside the fleet" : agent}, which is not on the governed account's allowlist…\n`);
     try {
       const { res, json } = await post("/api/reward/test", { agent });
-      setLog((l) => l + (res.ok ? `Rejected on-chain by the Bloxchain account: ${json.reason}. Logged to HCS.\n` : `Guard test: ${json.error}\n`));
+      setLog((l) => l + (res.ok ? `Rejected on-chain by the Bloxchain account: ${json.reason}${json.tx ? `  ${json.tx}` : ""}. Logged to HCS.\n` : `Guard test: ${json.error}\n`));
     } finally {
       setBusy(null);
       setTimeout(refresh, 4000);
@@ -439,15 +439,15 @@ function Governed({ g, agents, L, busy, onApprove, onTest }: { g: NonNullable<Vi
         </table>
       )}
 
-      {outside.length > 0 && (
-        <div className="row" style={{ marginTop: 10 }}>
-          <span className="small muted">Not on the allowlist:</span>
-          {outside.map((a) => (
-            <button key={a} onClick={() => onTest(a)} disabled={busy === `guard:${a}`}>{busy === `guard:${a}` ? "Trying…" : `Try to pay ${a}`}</button>
-          ))}
-          <span className="small muted">the contract should refuse</span>
-        </div>
-      )}
+      <div className="row" style={{ marginTop: 10 }}>
+        <span className="small muted">Not on the allowlist:</span>
+        {[...outside, "outsider"].map((a) => (
+          <button key={a} onClick={() => onTest(a)} disabled={busy === `guard:${a}`}>
+            {busy === `guard:${a}` ? "Trying…" : a === "outsider" ? "Try to pay an address outside the fleet" : `Try to pay ${a} (pruned)`}
+          </button>
+        ))}
+        <span className="small muted">the contract should refuse; the reverted Sepolia tx appears below</span>
+      </div>
 
       {g.recent.length > 0 && (
         <details className="small" style={{ marginTop: 10 }}>

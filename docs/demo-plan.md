@@ -6,7 +6,7 @@ ETHGlobal wants 2–4 minutes in your own voice; the Hedera track allows up to 5
 
 1. **Fleet complete:** all four load agents show "✓ active" on the dashboard. If one is pruned, click its **Readmit** button (or `npm run readmit -- workshop`).
 2. **Give the EV one failure first**, so a live prune is one bad round away. The rule is 2 failures in the last 3 awarded rounds, and readmit clears the history. Tick **EV owner takes the car early** and run one round: the EV usually wins (cheap and large) and then fails. Its card shows one red dot. Each round takes 1–2 minutes. The open demo allows one round every 3 minutes.
-3. **Bloxchain scene (needed for the Bloxchain prize: one allowed and one rejected action on-chain):** leave one reward waiting for approval (don't click Approve before recording). The "Try to pay …" button appears once an agent is pruned.
+3. **Bloxchain scene (needed for the Bloxchain prize: one allowed and one rejected action on-chain):** leave one reward waiting for approval (don't click Approve before recording). "Try to pay an address outside the fleet" is always there; a "Try to pay <agent> (pruned)" button appears once an agent is pruned.
 4. **Tabs open** in this order: the live dashboard, HashScan topic `0.0.11731671`, HashScan contract `0.0.11748407`, `sepolia.app.ens.domains/flexgrid.eth`, `sepolia.app.ens.domains/ev.flexgrid.eth`.
 5. **Screen recorder** at 1080p, browser zoom 110–125% so text is readable, notifications off.
 6. If the EV doesn't win the recorded round, the event has no effect (the log says so). Run another round and cut to it. Video editing is allowed; say that the meter is simulated.

@@ -1,5 +1,5 @@
 import { explainError } from "@bloxchain/sdk";
-import { getAddress, type Address } from "viem";
+import { getAddress, keccak256, toHex, type Address } from "viem";
 import { evmAddressOf } from "../ens/chain";
 import { governedFromEnv, type Governed } from "./env";
 import { allowedRecipients, approvePayout, recordRejectedPayout, requestPayout, syncAllowlist } from "./governed";
@@ -9,6 +9,13 @@ import { allowedRecipients, approvePayout, recordRejectedPayout, requestPayout, 
  * testable. Agents are addressed by label; their Sepolia address is the one their own key controls
  * (the same address that owns their ENS name).
  */
+/**
+ * A fixed address that is not an agent and never on the allowlist, so the guard test can show the contract's
+ * refusal at any time (not only after an agent is pruned). Derived from a public phrase; nobody holds its key.
+ */
+export const OUTSIDER = "outsider";
+export const OUTSIDER_ADDRESS = getAddress(`0x${keccak256(toHex("FLEXGRID: an address outside the fleet")).slice(-40)}`) as Address;
+
 export interface GovernedMarket {
   account(): Promise<string>;
   rewardWei(deliveredKWh: number): bigint;
@@ -23,15 +30,15 @@ export interface GovernedMarket {
 }
 
 export function governedMarket(g: Governed, agentKeys: Record<string, string>): GovernedMarket {
-  const addressOf = (label: string) => getAddress(evmAddressOf(agentKeys[label])) as Address;
-  const labelOf = (address: string) => Object.keys(agentKeys).find((l) => addressOf(l).toLowerCase() === address.toLowerCase()) ?? address;
+  const addressOf = (label: string) => (label === OUTSIDER ? OUTSIDER_ADDRESS : (getAddress(evmAddressOf(agentKeys[label])) as Address));
+  const labelOf = (address: string) => [...Object.keys(agentKeys), OUTSIDER].find((l) => addressOf(l).toLowerCase() === address.toLowerCase()) ?? address;
   let acct: Address | undefined;
   const account = async () => (acct ??= await g.account());
   return {
     account,
     rewardWei: (kWh) => (g.rewardWeiPerKWh * BigInt(Math.round(kWh * 1000))) / 1000n,
     async request(label, wei, round, opts) {
-      if (!agentKeys[label]) return { ok: false, reason: `unknown agent ${label}` };
+      if (!agentKeys[label] && label !== OUTSIDER) return { ok: false, reason: `unknown agent ${label}` };
       try {
         const r = await requestPayout(g.c, await account(), addressOf(label), wei, round);
         return { ok: true, bloxTx: r.txId.toString(), tx: r.tx };

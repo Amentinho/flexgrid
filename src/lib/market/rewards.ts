@@ -1,3 +1,4 @@
+import { OUTSIDER } from "../blox/market";
 import type { GovernedMarket } from "../blox/market";
 import { logEvent } from "../hcs/logger";
 import { readTopicEvents } from "../hcs/mirror";
@@ -38,7 +39,7 @@ export async function guardTest(d: { cfg: MarketConfig; blox: GovernedMarket; en
   const round = `guard-test-${Math.floor((d.now ?? new Date()).getTime() / 1000)}`;
   const r = await d.blox.request(d.label, wei, round, { proveRefusal: true });
   const account = await d.blox.account();
-  const agent = `${d.label}.${d.ensParent}`;
+  const agent = d.label === OUTSIDER ? OUTSIDER : `${d.label}.${d.ensParent}`;
   if (r.ok) {
     await logWith(d.cfg, { v: 1, round, t: "reward", agent, state: "requested", wei: wei.toString(), account, bloxTx: r.bloxTx, tx: r.tx });
     return { ok: false as const, error: `UNEXPECTED: the contract accepted a reward to ${d.label} (tx ${r.bloxTx})` };
