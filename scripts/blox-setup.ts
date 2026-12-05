@@ -15,7 +15,7 @@ import "dotenv/config";
 import { explainError } from "@bloxchain/sdk";
 import { formatEther, getAddress, parseEther, type Address } from "viem";
 import { readFleet } from "../src/lib/ens/chain";
-import { allowedRecipients, approvePayout, configureRoles, mintAccount, registerRewardFunction, requestPayout, syncAllowlist } from "../src/lib/blox/governed";
+import { allowedRecipients, approvePayout, configureRoles, mintAccount, registerRewardFunction, recordRejectedPayout, requestPayout, syncAllowlist } from "../src/lib/blox/governed";
 import { governedFromEnv } from "../src/lib/blox/env";
 
 const BUDGET = parseEther("0.01");
@@ -68,6 +68,8 @@ async function main() {
   } catch (e) {
     const why = explainError(e);
     console.log(`reward to ${outsider} rejected by the contract: ${why.errorName} ${JSON.stringify(why.args, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`);
+    const proof = await recordRejectedPayout(c, acct.address, outsider, g.rewardWeiPerKWh, "smoke-test");
+    console.log(`sent anyway so the refusal is on-chain: reverted tx https://sepolia.etherscan.io/tx/${proof}`);
   }
   console.log(`allowlist: ${(await allowedRecipients(c, acct.address)).join(", ")}`);
 }

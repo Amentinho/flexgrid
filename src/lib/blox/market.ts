@@ -2,7 +2,7 @@ import { explainError } from "@bloxchain/sdk";
 import { getAddress, type Address } from "viem";
 import { evmAddressOf } from "../ens/chain";
 import { governedFromEnv, type Governed } from "./env";
-import { allowedRecipients, approvePayout, requestPayout, syncAllowlist } from "./governed";
+import { allowedRecipients, approvePayout, recordRejectedPayout, requestPayout, syncAllowlist } from "./governed";
 
 /**
  * What a market round needs from the governed payout account, behind a small interface so rounds stay
@@ -13,7 +13,8 @@ export interface GovernedMarket {
   account(): Promise<string>;
   rewardWei(deliveredKWh: number): bigint;
   /** Grid agent requests a reward. Resolves `{ ok: false, reason }` when the contract refuses it. */
-  request(label: string, wei: bigint, round: string): Promise<{ ok: true; bloxTx: string; tx: string } | { ok: false; reason: string }>;
+  /** With `proveRefusal`, a refused request is also sent on-chain so the revert has a Sepolia tx hash (`tx`). */
+  request(label: string, wei: bigint, round: string, opts?: { proveRefusal?: boolean }): Promise<{ ok: true; bloxTx: string; tx: string } | { ok: false; reason: string; tx?: string }>;
   /** Human approval (owner signature, broadcaster submits); executes the payout. */
   approve(bloxTx: string): Promise<string>;
   /** Keep the on-chain allowlist equal to these labels (the load agents in the ENS fleet). */
@@ -29,14 +30,17 @@ export function governedMarket(g: Governed, agentKeys: Record<string, string>): 
   return {
     account,
     rewardWei: (kWh) => (g.rewardWeiPerKWh * BigInt(Math.round(kWh * 1000))) / 1000n,
-    async request(label, wei, round) {
+    async request(label, wei, round, opts) {
       if (!agentKeys[label]) return { ok: false, reason: `unknown agent ${label}` };
       try {
         const r = await requestPayout(g.c, await account(), addressOf(label), wei, round);
         return { ok: true, bloxTx: r.txId.toString(), tx: r.tx };
       } catch (e) {
         const why = explainError(e);
-        return { ok: false, reason: why.errorName === "Unknown" ? why.message.split("\n")[0].slice(0, 200) : why.errorName };
+        const reason = why.errorName === "Unknown" ? why.message.split("\n")[0].slice(0, 200) : why.errorName;
+        if (!opts?.proveRefusal) return { ok: false, reason };
+        const tx = await recordRejectedPayout(g.c, await account(), addressOf(label), wei, round);
+        return { ok: false, reason, tx };
       }
     },
     async approve(bloxTx) {

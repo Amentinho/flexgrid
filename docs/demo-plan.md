@@ -6,7 +6,7 @@ ETHGlobal wants 2–4 minutes in your own voice; the Hedera track allows up to 5
 
 1. **Fleet complete:** all four load agents show "✓ active" on the dashboard. If one is pruned, click its **Readmit** button (or `npm run readmit -- workshop`).
 2. **Give the workshop one failure first**, so a live prune is one bad round away. The rule is 2 failures in the last 3 awarded rounds, and readmit clears the history. Run rounds until the workshop card shows one red dot. Each round takes 1–2 minutes.
-3. **Bloxchain (optional scene):** leave one reward waiting for approval (don't click Approve before recording). The "Try to pay workshop" button only appears after the workshop is pruned.
+3. **Bloxchain scene (needed for the Bloxchain prize: one allowed and one rejected action on-chain):** leave one reward waiting for approval (don't click Approve before recording). The "Try to pay workshop" button only appears after the workshop is pruned.
 4. **Tabs open** in this order: the live dashboard, HashScan topic `0.0.11731671`, HashScan token `0.0.11731669`, `sepolia.app.ens.domains/flexgrid.eth`, `sepolia.app.ens.domains/workshop.flexgrid.eth`.
 5. **Screen recorder** at 1080p, browser zoom 110–125% so text is readable, notifications off.
 6. The workshop fails about 4 rounds in 10 (simulated rush jobs). Record the round live; if it doesn't fail, keep recording rounds and cut to the one where it does. Video editing is allowed; say that the meter is simulated.
@@ -23,7 +23,7 @@ ETHGlobal wants 2–4 minutes in your own voice; the Hedera track allows up to 5
 | 2:20–2:50 | Workshop fails → "pruned"; the ENS app for `workshop.flexgrid.eth` no longer resolves | Second failure in three rounds: the market revokes its ENS write access and unregisters its name. It's out of the fleet and won't be invited again. |
 | 2:50–3:10 | HashScan: topic messages, then a token transfer | Every step is on Hedera's consensus service. The whole dashboard is rebuilt from this log; there's no database. Payments are HTS token transfers. |
 | 3:10–3:25 | (optional) Approve a vault payout, or show **Readmit** | Large payouts wait for a human signature through a scheduled transaction. A pruned agent can be readmitted, with a fresh start. |
-| 3:25–3:45 | (Bloxchain, optional) **Governed payouts**: click **Approve** on a waiting reward, then **Try to pay workshop** | The grid also rewards verified agents from a Bloxchain governed account on Sepolia. The agent can only ask; a human signature releases it. The allowlist is the ENS fleet, so the pruned workshop is refused by the contract itself. |
+| 3:25–3:45 | (Bloxchain: required for that prize) **Governed payouts**: click **Approve** on a waiting reward, then **Try to pay workshop**, then open the reverted tx on Etherscan | The grid also rewards verified agents from a Bloxchain governed account on Sepolia. The agent can only ask; a human signature releases it. The allowlist is the ENS fleet, so the pruned workshop is refused by the contract itself. |
 | 3:45–3:55 | Dashboard | Live data, agents that decide with guardrails, settlement only on verified delivery, identity with consequences. Thank you. |
 
 ## If something goes wrong while recording

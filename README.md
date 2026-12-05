@@ -79,7 +79,20 @@ On top of the FLEX settlement, the grid holds a small reward budget in a **Bloxc
 - **Who can do what is on-chain.** The grid agent holds a custom role that can only *request* a reward. The market operator (owner) must sign to release it; a separate broadcaster key submits the signed approval and pays the gas. The project owner's own wallet is the recovery role.
 - **Who can be paid is the ENS fleet.** The account's allowlist for the reward function holds exactly the load agents in `flexgrid.fleet`. When the market prunes an agent it also removes it from the allowlist, and a readmit adds it back. A reward to any other address is **refused by the contract** (`TargetNotWhitelisted`), and the refusal is logged to HCS.
 - **Per round:** each verified agent gets a reward request of `0.00001 ETH × delivered kWh` (Sepolia test ETH). The dashboard's "Governed payouts" section lists the requests; clicking **Approve** releases one. "Try to pay …" buttons show the rejection for an agent that is not on the allowlist.
-- The account was minted from Bloxchain's official factory. Setup is one idempotent script, `npm run blox:setup`. Where the SDK differed from the docs is noted in [`docs/research/findings.md`](docs/research/findings.md).
+- The account was minted from Bloxchain's official factory (`@bloxchain/contracts` 2.0.0 and `@bloxchain/sdk` 2.0.2, the latest releases; addresses read from the package's official deployment catalog). Setup is one idempotent script, `npm run blox:setup`.
+
+**On-chain proof (Sepolia):**
+
+| What | Link |
+|---|---|
+| Governed account | [`0x202dbA…04B5`](https://sepolia.etherscan.io/address/0x202dbA086191EB7e91D422f17Ea3c15C185404B5) |
+| Grid agent requests a reward for the boiler (allowlisted) | [tx](https://sepolia.etherscan.io/tx/0x1556087c3437918a51641777384d4076814dd922aa44ef36d3d12d5a4de3f833) |
+| **Allowed:** owner approves, boiler is paid | [tx](https://sepolia.etherscan.io/tx/0xcea48a5de4b0c95de798567c3ed3818dfd9bc053608f6687cb326f75b0911b11) |
+| **Rejected:** reward to an address outside the fleet reverts (`TargetNotWhitelisted`) | [tx](https://sepolia.etherscan.io/tx/0xfed15c4f48388a8a6267eb8c6910854e87894d1bc130fdd7a9814ee723905af5) |
+
+The dashboard's "Try to pay …" button does the same for a pruned agent: the contract refuses it, the request is sent anyway so the revert is mined on Sepolia, and the refusal and its tx are logged to HCS.
+
+Builder feedback for Bloxchain is in [`FEEDBACK.md`](FEEDBACK.md). Where the SDK differed from the docs is noted in [`docs/research/findings.md`](docs/research/findings.md).
 
 ## Architecture
 

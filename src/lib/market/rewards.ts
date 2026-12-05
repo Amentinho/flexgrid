@@ -27,7 +27,8 @@ export async function approveReward(d: { cfg: MarketConfig; blox: GovernedMarket
 
 /**
  * Shows the guard working: the grid agent asks the governed account to reward an agent that is NOT on its
- * allowlist (a pruned agent). The contract refuses at request time; the refusal is logged to HCS.
+ * allowlist (a pruned agent). The contract refuses it; the request is then sent anyway so the revert is mined
+ * on Sepolia (a tx anyone can open), and the refusal is logged to HCS with that tx.
  * Refuses to run for an allowed agent, so it never creates a real pending payout.
  */
 export async function guardTest(d: { cfg: MarketConfig; blox: GovernedMarket; ensParent: string; label: string; now?: Date }) {
@@ -35,13 +36,13 @@ export async function guardTest(d: { cfg: MarketConfig; blox: GovernedMarket; en
   if (allowed.includes(d.label)) return { ok: false as const, error: `${d.label} is on the allowlist; the test only targets agents outside the fleet.` };
   const wei = d.blox.rewardWei(1);
   const round = `guard-test-${Math.floor((d.now ?? new Date()).getTime() / 1000)}`;
-  const r = await d.blox.request(d.label, wei, round);
+  const r = await d.blox.request(d.label, wei, round, { proveRefusal: true });
   const account = await d.blox.account();
   const agent = `${d.label}.${d.ensParent}`;
   if (r.ok) {
     await logWith(d.cfg, { v: 1, round, t: "reward", agent, state: "requested", wei: wei.toString(), account, bloxTx: r.bloxTx, tx: r.tx });
     return { ok: false as const, error: `UNEXPECTED: the contract accepted a reward to ${d.label} (tx ${r.bloxTx})` };
   }
-  await logWith(d.cfg, { v: 1, round, t: "reward", agent, state: "rejected", wei: wei.toString(), account, reason: r.reason.slice(0, 200) });
-  return { ok: true as const, rejected: true, reason: r.reason, agent };
+  await logWith(d.cfg, { v: 1, round, t: "reward", agent, state: "rejected", wei: wei.toString(), account, tx: r.tx, reason: r.reason.slice(0, 200) });
+  return { ok: true as const, rejected: true, reason: r.reason, agent, tx: r.tx };
 }

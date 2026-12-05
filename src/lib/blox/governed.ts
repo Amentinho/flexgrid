@@ -80,6 +80,8 @@ const outerGasFor = (inner: bigint) => {
   return g < TX_GAS_CAP ? g : TX_GAS_CAP;
 };
 const APPROVE_GAS = 1_500_000n;
+/** Gas for a request we expect to revert (sent only to leave a reverted tx on-chain as proof). */
+const REJECT_PROOF_GAS = 300_000n;
 const META_TTL = 3_600n;
 
 
@@ -255,6 +257,24 @@ export async function requestPayout(c: Clients, account: Address, recipient: Add
   const txId = txIdFromReceipt(receipt as never, { address: account });
   if (txId === undefined) throw new Error(`no Bloxchain txId in receipt ${receipt.transactionHash}`);
   return { txId, tx: receipt.transactionHash };
+}
+
+/**
+ * Proof of a refusal on-chain. After the contract has refused a request in simulation, send the same request
+ * anyway (the SDK's documented `simulationMode: "skip"`) with an explicit gas limit, so the revert is mined
+ * on Sepolia and can be opened in a block explorer. Returns the reverted transaction's hash.
+ */
+export async function recordRejectedPayout(c: Clients, account: Address, recipient: Address, wei: bigint, round: string) {
+  const gc = new GuardController(c.pub, c.requester, account, sepolia);
+  const memo = encodeAbiParameters([{ type: "bytes32" }], [toHex(round.slice(0, 32), { size: 32 })]);
+  const r = await gc.executeWithTimeLock(recipient, wei, REWARD_SELECTOR, memo, CALL_GAS, REWARD_OPERATION_TYPE, {
+    from: c.requester.account.address,
+    gas: REJECT_PROOF_GAS,
+    simulationMode: "skip",
+  });
+  const receipt = await r.wait();
+  if (receipt.status === "success") throw new Error(`UNEXPECTED: the contract accepted the request (${receipt.transactionHash})`);
+  return receipt.transactionHash;
 }
 
 /** Human approval: the owner signs, the broadcaster submits; the payout executes in the same transaction. */

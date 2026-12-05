@@ -27,15 +27,17 @@ The Hedera validator skill (`hedera-dev/hedera-skills`, hackathon-helper/validat
 | No hard-coded values | ✅ | Agent accounts, mandates and status come from ENS records; contract addresses come from the ENSv2 deployment files and can be overridden by env |
 | Working live demo link | ✅ | https://flexgrid-ashy.vercel.app, published as `agent-endpoint[web]` on `flexgrid.eth` |
 
-## Bloxchain — "Best Governed Agentic App" (optional)
+## Bloxchain — "Best Governed Agentic App"
 
 | Requirement | Status | Where |
 |---|---|---|
-| Agent acts through a governed account | ✅ | Grid agent requests rewards from a BasicAccount minted from the official factory on Sepolia |
-| Allowed vs rejected shown on-chain | ✅ | Allowlist = ENS fleet; a reward to a non-allowlisted address reverts `TargetNotWhitelisted` (dashboard "Try to pay …", `npm run blox:setup -- --smoke`) |
-| Human approval | ✅ | Owner signs each release on the dashboard; broadcaster submits; recovery is the project owner's wallet |
-| Show it in the video | ⏳ | `docs/demo-plan.md`, governed payouts scene |
-| Builder feedback | ⏳ | No feedback form URL found in the docs; GitHub Issues/Discussions are the documented channel |
+| Latest public `@bloxchain/contracts` and `@bloxchain/sdk`, current official addresses | ✅ | 2.0.0 and 2.0.2 (latest on npm); addresses from the package catalog, identical to the GitHub `official-deployed-addresses.json` |
+| Officially supported network, at least one governed Account | ✅ | Sepolia, account `0x202dbA…04B5` |
+| Public repo with setup, architecture, explorer/tx links | ✅ | README "Governed payouts" (proof table), "Run it yourself", "Architecture" |
+| Video, 2–4 min, an allowed and a rejected action enforced on-chain | ⏳ | `docs/demo-plan.md`, governed payouts scene |
+| Root-level `FEEDBACK.md` | ✅ | [`FEEDBACK.md`](../FEEDBACK.md) |
+| Builder Feedback Form completed (repo URL + link to `FEEDBACK.md`) | ⏳ | https://forms.gle/DKkTisEkeEeh7nay7, filled in by the project owner |
+| Form completion noted in the submission write-up | ⏳ | Add one line to the ETHGlobal submission text once the form is sent |
 
 ## ETHGlobal
 
