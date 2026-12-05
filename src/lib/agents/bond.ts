@@ -1,7 +1,7 @@
 import type { Client } from "@hiero-ledger/sdk";
 import { AbstractPolicy, AgentMode, HederaAgentAPI } from "@hashgraph/hedera-agent-kit";
 import { HcsAuditTrailHook } from "@hashgraph/hedera-agent-kit/hooks";
-import { TRANSFER_FUNGIBLE_TOKEN_TOOL, transferFungibleTokenTool } from "@hashgraph/hedera-agent-kit/plugins";
+import { APPROVE_TOKEN_ALLOWANCE_TOOL, TRANSFER_FUNGIBLE_TOKEN_TOOL, approveTokenAllowanceTool, transferFungibleTokenTool } from "@hashgraph/hedera-agent-kit/plugins";
 import { MaxRecipientsPolicy } from "@hashgraph/hedera-agent-kit/policies";
 import { FLEX_DECIMALS, fromUnits } from "../hedera/escrow";
 
@@ -96,4 +96,93 @@ export async function lockBond(input: LockBondInput): Promise<LockBondResult> {
   const raw = out.raw ?? {};
   if (raw.status === "SUCCESS" && raw.transactionId) return { ok: true, txId: raw.transactionId };
   return { ok: false, txId: raw.transactionId || undefined, error: raw.error ?? `status ${raw.status}` };
+}
+
+/* ---------------------------------------------------------------------------------------------------------------
+ * Escrow contract mode: instead of sending its bond, the agent authorises the FlexEscrow contract to take exactly
+ * its bond (an HTS allowance, through the kit's approve_token_allowance tool). The contract pulls it when it opens
+ * the position. EscrowContractAllowancePolicy blocks any other token, spender, owner, or an amount above the cap.
+ * ------------------------------------------------------------------------------------------------------------- */
+
+export const BOND_ALLOWANCE_TOOL = APPROVE_TOKEN_ALLOWANCE_TOOL;
+
+export interface AllowanceRules {
+  tokenId: string;
+  contractId: string; // the only allowed spender
+  ownerAccountId: string; // the agent itself
+  maxBondUnits: bigint;
+}
+
+interface AllowanceLeg {
+  tokenId?: { toString(): string } | string;
+  spenderAccountId?: { toString(): string } | string | null;
+  ownerAccountId?: { toString(): string } | string | null;
+  amount?: Amount | null;
+}
+
+/** Why a normalised allowance request breaks the rules, or null if it is fine. Exported for tests. */
+export function allowanceViolation(params: { tokenApprovals?: AllowanceLeg[] }, rules: AllowanceRules): string | null {
+  const legs = params.tokenApprovals ?? [];
+  if (legs.length !== 1) return `expected exactly one allowance, got ${legs.length}`;
+  const a = legs[0];
+  if (String(a.tokenId) !== rules.tokenId) return `token ${a.tokenId} is not FLEX`;
+  if (String(a.spenderAccountId) !== rules.contractId) return `spender ${a.spenderAccountId} is not the escrow contract`;
+  if (a.ownerAccountId && String(a.ownerAccountId) !== rules.ownerAccountId) return `owner ${a.ownerAccountId} is not the agent`;
+  const units = BigInt((a.amount ?? 0).toString());
+  if (units > rules.maxBondUnits) return `allowance ${fromUnits(units)} exceeds the bond cap ${fromUnits(rules.maxBondUnits)}`;
+  return null;
+}
+
+export class EscrowContractAllowancePolicy extends AbstractPolicy {
+  name = "Escrow-contract allowance policy";
+  description: string;
+  relevantTools = [BOND_ALLOWANCE_TOOL];
+  lastViolation: string | null = null;
+
+  constructor(private rules: AllowanceRules) {
+    super();
+    this.description = `FLEX allowances may only go to escrow contract ${rules.contractId}, at most ${fromUnits(rules.maxBondUnits)} FLEX`;
+  }
+
+  protected shouldBlockPostParamsNormalization(params: { normalisedParams: unknown }, method: string): boolean {
+    if (!this.relevantTools.includes(method)) return false;
+    this.lastViolation = allowanceViolation(params.normalisedParams as Parameters<typeof allowanceViolation>[0], this.rules);
+    return this.lastViolation !== null;
+  }
+}
+
+export interface ApproveBondInput {
+  agentClient: Client;
+  agentAccountId: string;
+  tokenId: string;
+  contractId: string;
+  maxBondUnits: bigint;
+  amountUnits: bigint;
+  memo: string;
+  audit?: { topicId: string; client: Client };
+}
+
+export function bondAllowanceApi(input: Omit<ApproveBondInput, "amountUnits" | "memo">): { api: HederaAgentAPI; policy: EscrowContractAllowancePolicy } {
+  const policy = new EscrowContractAllowancePolicy({ tokenId: input.tokenId, contractId: input.contractId, ownerAccountId: input.agentAccountId, maxBondUnits: input.maxBondUnits });
+  const hooks = [policy] as unknown[];
+  if (input.audit) hooks.push(new HcsAuditTrailHook([BOND_ALLOWANCE_TOOL], input.audit.topicId, input.audit.client));
+  const context = { accountId: input.agentAccountId, mode: AgentMode.AUTONOMOUS, hooks } as ConstructorParameters<typeof HederaAgentAPI>[1];
+  const api = new HederaAgentAPI(input.agentClient, context, [approveTokenAllowanceTool(context!)]);
+  return { api, policy };
+}
+
+/** The agent authorises the escrow contract to take its bond, through the Agent Kit (policies run first). */
+export async function approveBond(input: ApproveBondInput): Promise<LockBondResult> {
+  const { api, policy } = bondAllowanceApi(input);
+  const out = JSON.parse(
+    await api.run(BOND_ALLOWANCE_TOOL, {
+      ownerAccountId: input.agentAccountId,
+      spenderAccountId: input.contractId,
+      tokenApprovals: [{ tokenId: input.tokenId, amount: Number(input.amountUnits) / 10 ** FLEX_DECIMALS }],
+      transactionMemo: input.memo,
+    }),
+  ) as { raw?: { status?: string; transactionId?: string; error?: string }; humanMessage?: string };
+  const raw = out.raw ?? {};
+  if (raw.status === "SUCCESS" && raw.transactionId) return { ok: true, txId: raw.transactionId };
+  return { ok: false, txId: raw.transactionId || undefined, error: policy.lastViolation ?? raw.error ?? out.humanMessage ?? `status ${raw.status}` };
 }
