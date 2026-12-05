@@ -89,6 +89,22 @@ The escrow account's key is held by the settlement service, the same trusted par
 
 **Agent → Hedera account:** each agent gets an **ECDSA (secp256k1)** Hedera account with `maxAutoAssociations = -1` (or an explicit `TokenAssociateTransaction`). The **same key** controls the agent's Sepolia address, so one key gives the agent an identity on both chains, and ENS records can point at it.
 
+**Escrow smart contract (live, replaces the custodial escrow account when `ESCROW_CONTRACT_ID` is set).** [`contracts/FlexEscrow.sol`](contracts/FlexEscrow.sol), deployed on testnet as `0.0.11748407`:
+
+| Step | Contract call | Who |
+|---|---|---|
+| Award | agent grants the contract a FLEX allowance of `bond` (Agent Kit `approve_token_allowance_tool`, `EscrowContractAllowancePolicy`); the grid holds a standing allowance | agent key / grid key |
+| Award | `open(round, agent, price, bond)`: the contract pulls the bond from the agent and the payment from the grid (HTS `transferFrom`) | settler (escrow key) |
+| Delivery | `settle(round, agent, committedWh, deliveredWh)`: ≥ 90% → agent gets price + bond; otherwise grid gets both. Above `approvalThreshold` the release waits | settler |
+| Large payout | `approve(round, agent)` releases a waiting position | approver (operator key) |
+| Broken round | `cancel(round, agent)`: bond back to the agent, payment back to the grid | settler |
+
+Funds can only go back to the position's agent or the grid. HTS needs each account's main EVM address (its public-key alias when it has one, read from the mirror node); the long-zero form fails with `INVALID_ACCOUNT_ID`. Deployed through the JSON-RPC relay (`npm run escrow:setup`) because the SDK's `ContractCreateFlow` needs a fee cap the SDK cannot set. Unit-tested as EVM bytecode against a mock HTS (`tests/escrow-contract.test.ts`); smoke-tested on testnet.
+
+**Meter randomness (Hedera PRNG).** After the winners' bonds are locked, the market submits a `PrngTransaction` and seeds the simulator with the number (`seed` event with the tx id). Visitor "owner events" (`ownerEvents`) cut a winner's shed short during the window; they are logged in the same event.
+
+**Open demo.** `PUBLIC_DEMO=on` lets anyone call `POST /api/round` and the guard test. Limits are read from the HCS log (`src/lib/dashboard/public.ts`): a cooldown between rounds, a daily round cap and a guard-test cooldown; refused calls get 429 with `Retry-After`.
+
 ## 5. HCS audit trail
 
 One topic, `flexgrid-audit`, with a submit key held by the app (only the market can write; anyone can read). Messages are compact JSON, **≤1024 bytes** ✅ (LLM rationales are trimmed to fit; the full text's sha256 is included).
@@ -98,7 +114,7 @@ One topic, `flexgrid-audit`, with a submit key held by the app (only the market 
  "decidedBy":"llm","model":"claude-haiku-5-5","guardrail":null,"why":"slack 5h before deadline…","whyHash":"…"}
 ```
 
-Event types: `need`, `bid`, `guardrail`, `award`, `escrow`, `reading`, `verify`, `settle`, `penalty`, `approval`, `prune`, `readmit`, `reward` (Bloxchain payout on Sepolia: requested, approved or rejected).
+Event types: `need`, `bid`, `guardrail`, `award`, `escrow`, `seed` (PRNG draw and visitor events), `reading`, `verify`, `settle`, `penalty`, `approval`, `prune`, `readmit`, `reward` (Bloxchain payout on Sepolia: requested, approved or rejected).
 
 ## 6. ENS layout (Sepolia, ENSv2) — live
 
@@ -158,9 +174,9 @@ Scene by scene, with preparation and fallbacks: [`docs/demo-plan.md`](docs/demo-
 | HCS 1024-byte limit | Long rationales fail | Trim + hash |
 | LLM latency / outage | Slow or failed rounds | Timeout + deterministic fallback, tagged in HCS |
 | Live APIs down | No live signal | Recorded fixtures in repo, labelled "recorded" in the UI |
-| Public live link spends testnet funds | Anyone could drain the faucet balance | Write routes require `ADMIN_TOKEN`; public mode is read-only replay |
+| Public live link spends testnet funds | Anyone could drain the faucet balance | `ADMIN_TOKEN`, or the open demo's rate limits counted from HCS (cooldown, daily cap) |
 | Deployment needs the owner's Vercel account | Can't publish the link myself | Owner runs `vercel deploy` or connects the GitHub repo |
-| Escrow is custodial (trusted settlement key) | Weaker trust story | Stated in README; ScheduleCreate variant as stretch |
+| Escrow settler is trusted for the meter reading | Weaker trust story | FlexEscrow fixes where funds can go and the 90% rule; the reading itself stays trusted (simulated meter), stated in README |
 | Bloxchain on Hedera | Not listed; ~16.16M gas mint and no official factory there | Phase 2 on Sepolia only (see §10) |
 
 ## 10. Phase 2 — Bloxchain governed payouts (Sepolia) — live
@@ -217,3 +233,8 @@ Docs vs SDK differences found while building it are in `docs/research/findings.m
 - [x] Governed account minted from the official factory; reward function, roles and allowlist configured (`npm run blox:setup`, smoke: allowed payout paid, non-allowlisted payout reverted)
 - [x] Rounds request a reward per verified agent; prune/readmit keep the allowlist equal to the ENS fleet; `reward` HCS events
 - [x] Dashboard: governed payouts section, Approve button, guard test; admin APIs `POST /api/reward/approve`, `POST /api/reward/test`
+**(h) Live demo for judges**
+- [x] Open demo mode with rate limits from the HCS log (`PUBLIC_DEMO`)
+- [x] Live transactions panel with HashScan / Etherscan links while a round runs
+- [x] Meter randomness from a Hedera PRNG transaction; visitor-triggered owner events
+- [x] FlexEscrow smart contract: written, unit-tested in an EVM with a mock HTS, deployed (`0.0.11748407`), smoke-tested, used by rounds (settle and penalty verified on testnet); approval of large releases through the contract

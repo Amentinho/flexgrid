@@ -6,17 +6,17 @@ What each prize asks for, and where the project stands. ✅ done · ⏳ to do be
 
 | Requirement | Status | Where |
 |---|---|---|
-| An agent decides and executes a DeFi action on Hedera | ✅ | Load agents decide bids and lock their own bond through the Agent Kit; escrow settles or forfeits in HTS |
+| An agent decides and executes a DeFi action on Hedera | ✅ | Load agents decide bids and authorise their own bond through the Agent Kit; the FlexEscrow smart contract (`0.0.11748407`) settles or forfeits in HTS |
 | README: setup, architecture, decision logic | ✅ | `README.md` (Run it yourself, Architecture, Decision logic of a load agent) |
 | Video, at most 5 minutes | ⏳ | Plan in `docs/demo-plan.md` |
 | Bonus: live data | ✅ | Red Eléctrica prices, demand and CO2; Open-Meteo |
-| Bonus: guardrails / human approval | ✅ | Code guardrails, Agent Kit policies, 2-of-2 vault released by a scheduled transaction |
+| Bonus: guardrails / human approval | ✅ | Code guardrails, Agent Kit policies, large releases held in the contract until the approver calls `approve()` (scheduled-transaction vault in the fallback mode) |
 | Bonus: HCS audit trail | ✅ | Topic `0.0.11731671`; the dashboard is rebuilt from it |
 | Bonus: multi-agent | ✅ | Grid agent and four load agents |
 | Bonus: on-chain agent identity | ✅ | Hedera account per agent; same key owns its ENS name |
 | Bonus: x402 | ✗ | Not used |
 
-The Hedera validator skill (`hedera-dev/hedera-skills`, hackathon-helper/validate-submission) scores innovation, feasibility, execution, integration, validation, success and pitch. Integration is the strongest point (HTS, HCS, Schedule Service, Agent Kit with policies and hooks, mirror node). Feasibility and success are covered by the README's business model, Hedera usage figures and roadmap. There is no external user validation: say so plainly if asked.
+The Hedera validator skill (`hedera-dev/hedera-skills`, hackathon-helper/validate-submission) scores innovation, feasibility, execution, integration, validation, success and pitch. Integration is the strongest point (HTS, HCS, smart contract calling the HTS system contract, PRNG, Schedule Service, Agent Kit with policies and hooks, mirror node, JSON-RPC relay). Feasibility and success are covered by the README's business model, Hedera usage figures and roadmap. There is no external user validation: say so plainly if asked.
 
 ## ENS — "Best Integration of AI Agents with ENSv2"
 
@@ -25,7 +25,7 @@ The Hedera validator skill (`hedera-dev/hedera-skills`, hackathon-helper/validat
 | ENS materially improves identity or discoverability | ✅ | Fleet record decides who bids; agents write their own status; prune and readmit change the names on-chain |
 | Names resolve | ✅ | `flexgrid.eth` and five subnames on Sepolia (ENSv2), read through the Universal Resolver |
 | No hard-coded values | ✅ | Agent accounts, mandates and status come from ENS records; contract addresses come from the ENSv2 deployment files and can be overridden by env |
-| Working live demo link | ✅ | https://flexgrid-ashy.vercel.app, published as `agent-endpoint[web]` on `flexgrid.eth` |
+| Working live demo link | ✅ | https://flexgrid-ashy.vercel.app (open demo: judges can run rounds), published as `agent-endpoint[web]` on `flexgrid.eth` |
 
 ## Bloxchain — "Best Governed Agentic App"
 
