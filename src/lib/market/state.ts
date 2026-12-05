@@ -55,11 +55,14 @@ export function marketState(events: FlexEvent[], recent = 5): MarketState {
         pruned.delete(e.agent);
         histories[e.agent] = [];
         break;
-      case "approval":
-        if (!e.schedule) break;
-        if (e.state === "required") pending.set(e.schedule, e);
-        else pending.delete(e.schedule);
+      case "approval": {
+        // A pending release is a vault schedule, or a position held in the escrow contract.
+        const key = e.schedule ?? (e.contract ? `${e.contract}|${e.round}|${e.agent}` : undefined);
+        if (!key) break;
+        if (e.state === "required") pending.set(key, e);
+        else pending.delete(key);
         break;
+      }
     }
   }
   return { histories, pruned, clearingPerKWh: clearing.slice(-recent), pendingApprovals: [...pending.values()], pendingRewards: [...rewards.values()] };

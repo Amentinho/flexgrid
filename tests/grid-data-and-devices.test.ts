@@ -94,6 +94,21 @@ describe("SIMULATED device delivery", () => {
     }
   });
 
+  it("a visitor's owner event makes the device under-deliver, replayably, and leaves other rounds unchanged", () => {
+    let byVisitor = 0;
+    for (const label of ["ev", "heatpump", "boiler", "workshop"]) {
+      const kW = label === "workshop" ? 12 : label === "ev" ? 11 : 3;
+      const ev = simulateDeviceDelivery({ seed: 7, round: "r5", device: device(label), window: win(18, 1, 14), committedKW: kW, now: at(16), ownerEvent: true });
+      // the visitor's event ends the shed at 15–60% of the window, unless the model's own override came first
+      if (/visitor event/.test(ev.cause)) byVisitor++;
+      expect(ev.shedMinutes).toBeLessThanOrEqual(36);
+      expect(verifyDelivery(kW, 1, ev).ok).toBe(false);
+      expect(simulateDeviceDelivery({ seed: 7, round: "r5", device: device(label), window: win(18, 1, 14), committedKW: kW, now: at(16), ownerEvent: true })).toEqual(ev);
+    }
+    expect(byVisitor).toBeGreaterThanOrEqual(3);
+    expect(simulateDeviceDelivery({ seed: 42, round: "r1", device: device("ev"), window: win(18, 1), committedKW: 11, now: at(16), ownerEvent: false })).toEqual(sim("ev", "r1", 11));
+  });
+
   it("heat pump holds a mild evening but the thermostat takes over in a freeze", () => {
     const mild = sim("heatpump", "r1", 5, win(18, 1, 14));
     expect(mild.shedMinutes).toBe(60);

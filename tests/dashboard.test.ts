@@ -3,6 +3,7 @@ import type { FlexEvent } from "@/lib/hcs/events";
 import type { LoggedEvent } from "@/lib/hcs/mirror";
 import { buildRounds, consensusToIso, marketTotals } from "@/lib/dashboard/view";
 import { authorizeAdmin } from "@/lib/dashboard/admin";
+import { guardGate, roundGate } from "@/lib/dashboard/public";
 
 let seq = 0;
 const at = (e: FlexEvent, ts = "1900000000.000000001"): LoggedEvent => ({ seq: ++seq, consensusTimestamp: ts, event: e });
@@ -100,5 +101,37 @@ describe("governed rewards in the dashboard view", () => {
     const log = [...round("r7"), at({ v: 1, round: "guard-test-1", t: "reward", agent: ws, state: "rejected", wei: "1", account: acct, reason: "TargetNotWhitelisted" })];
     expect(buildRounds(log).map((r) => r.round)).toEqual(["r7"]);
     expect(marketTotals(log).rounds).toBe(1);
+  });
+});
+
+describe("open demo (PUBLIC_DEMO=on)", () => {
+  const req = (token?: string) => ({ url: "https://flexgrid.example/api/round", headers: new Headers(token ? { "x-admin-token": token } : {}) });
+  const env = { NODE_ENV: "production", ADMIN_TOKEN: "s3cret-token", PUBLIC_DEMO: "on" } as NodeJS.ProcessEnv;
+
+  it("lets anyone in as a public caller, and the admin token still skips the limits", () => {
+    expect(authorizeAdmin(req(), env)).toEqual({ ok: true, public: true });
+    expect(authorizeAdmin(req("wrong"), env)).toEqual({ ok: true, public: true });
+    expect(authorizeAdmin(req("s3cret-token"), env)).toEqual({ ok: true });
+    expect(authorizeAdmin(req(), { NODE_ENV: "production", PUBLIC_DEMO: "on" } as NodeJS.ProcessEnv)).toEqual({ ok: true, public: true });
+  });
+
+  it("spaces rounds out and caps them per day", () => {
+    const l = { roundCooldownS: 180, roundsPerDay: 3, guardCooldownS: 120 };
+    const now = 1_000_000_000_000;
+    expect(roundGate([], now, l).ok).toBe(true);
+    const soon = roundGate([now - 60_000], now, l);
+    expect(soon).toMatchObject({ ok: false, retryAfterS: 120 });
+    expect(roundGate([now - 200_000], now, l).ok).toBe(true);
+    const full = roundGate([now - 3_600_000, now - 7_200_000, now - 10_800_000], now, l);
+    expect(full.ok).toBe(false);
+    // the oldest of the three leaves the 24 h window first
+    expect(full.ok === false && full.retryAfterS).toBe(86_400 - 10_800);
+    expect(roundGate([now - 90_000_000, now - 7_200_000, now - 10_800_000], now, l).ok).toBe(true);
+  });
+
+  it("spaces guard tests out", () => {
+    const l = { roundCooldownS: 180, roundsPerDay: 3, guardCooldownS: 120 };
+    expect(guardGate([1_000_000 - 30_000], 1_000_000, l)).toMatchObject({ ok: false, retryAfterS: 90 });
+    expect(guardGate([1_000_000 - 130_000], 1_000_000, l).ok).toBe(true);
   });
 });

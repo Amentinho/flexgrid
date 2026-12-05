@@ -33,6 +33,18 @@ export function drawChancePerHour(hourUTC: number): number {
   return 0.08;
 }
 
+/**
+ * Owner events a dashboard visitor can trigger for a round (still SIMULATED: they stand in for what a real
+ * owner might do). Each one ends the shed early, at a point drawn from its own random stream, so a round
+ * without visitor events replays exactly as before.
+ */
+export const OWNER_EVENTS: Record<string, { button: string; cause: (hhmm: string) => string }> = {
+  ev: { button: "EV owner takes the car early", cause: (t) => `owner took the car early (visitor event) and charging resumed at ${t}` },
+  heatpump: { button: "Someone turns the heating up", cause: (t) => `an occupant turned the heating up (visitor event) at ${t}` },
+  boiler: { button: "Long hot shower", cause: (t) => `a long shower (visitor event) at ${t} emptied the tank, heater had to reheat` },
+  workshop: { button: "Rush job at the workshop", cause: (t) => `a rush job arrived (visitor event) at ${t}, machines restarted` },
+};
+
 /** Workshop rush jobs: chance one arrives in any hour of a shed. */
 export const WORKSHOP_RUSH_PER_HOUR = 0.45;
 
@@ -43,6 +55,8 @@ export function simulateDeviceDelivery(args: {
   window: WindowSpec;
   committedKW: number;
   now: Date;
+  /** A visitor triggered this device's owner event for the round. */
+  ownerEvent?: boolean;
 }): DeviceDelivery {
   const { device: d, window: w, committedKW } = args;
   const minutes = Math.round((w.end.getTime() - w.start.getTime()) / 60_000);
@@ -111,6 +125,16 @@ export function simulateDeviceDelivery(args: {
       }
     }
     if (!cause) cause = "discretionary machining waited for the whole window";
+  }
+
+  const ev = args.ownerEvent ? OWNER_EVENTS[d.label] : undefined;
+  if (ev) {
+    const vr = rngFor(args.seed, args.round, `${d.label}/visitor-v1`);
+    const when = Math.floor(uniform(vr, 0.15, 0.6) * minutes);
+    if (when < stop) {
+      stop = when;
+      cause = ev.cause(hhmm(at(when)));
+    }
   }
 
   const hours = minutes / 60;

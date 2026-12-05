@@ -26,6 +26,8 @@ export interface PublicConfig {
   tokenId: string;
   grid: string;
   escrow: string;
+  /** The FlexEscrow smart contract (0.0.x) when rounds settle through it. */
+  escrowContract?: string;
   vault?: string;
   ensParent?: string;
   sepoliaRpc?: string;
@@ -34,6 +36,8 @@ export interface PublicConfig {
   /** Configured agents (label -> Hedera account), used only if ENS is unreachable. */
   agents: Record<string, string>;
   adminEnabled: boolean;
+  /** Open demo: anyone may run rounds and approvals, within the limits in `public.ts`. */
+  publicDemo: boolean;
 }
 
 export function publicConfig(env: NodeJS.ProcessEnv = process.env): PublicConfig {
@@ -54,12 +58,14 @@ export function publicConfig(env: NodeJS.ProcessEnv = process.env): PublicConfig
     tokenId: need("FLEX_TOKEN_ID"),
     grid: need("GRID_ACCOUNT_ID"),
     escrow: need("ESCROW_ACCOUNT_ID"),
+    escrowContract: env.ESCROW_CONTRACT_ID || undefined,
     vault: env.VAULT_ACCOUNT_ID || undefined,
     ensParent: env.ENS_DISABLED === "1" ? undefined : env.ENS_PARENT_NAME || undefined,
     sepoliaRpc: env.SEPOLIA_RPC_URL || undefined,
     bloxAccount: env.BLOX_DISABLED === "1" ? undefined : env.BLOX_ACCOUNT || undefined,
     agents,
     adminEnabled: Boolean(env.ADMIN_TOKEN),
+    publicDemo: env.PUBLIC_DEMO === "on",
   };
 }
 
@@ -87,7 +93,7 @@ export interface Dashboard {
   agents: DashboardAgent[];
   accounts: { label: string; account: string; balance?: string }[];
   totals: ReturnType<typeof marketTotals>;
-  pendingApprovals: { agent: string; schedule?: string; amount: string; release?: string; round: string }[];
+  pendingApprovals: { agent: string; schedule?: string; contract?: string; amount: string; release?: string; round: string }[];
   governed: GovernedView | null;
   rounds: RoundView[];
 }
@@ -195,16 +201,16 @@ export async function loadDashboard(cfg = publicConfig(), now = new Date()): Pro
   }
 
   const governed = cfg.bloxAccount ? await loadGoverned(ensClient(cfg.sepoliaRpc), cfg.bloxAccount, fleet, state, log).catch(() => null) : null;
-  const { adminEnabled, network, topicId, tokenId, grid: gridAcct, escrow, vault, ensParent } = cfg;
+  const { adminEnabled, publicDemo, network, topicId, tokenId, grid: gridAcct, escrow, escrowContract, vault, ensParent } = cfg;
   return {
     generatedAt: now.toISOString(),
-    config: { adminEnabled, network, topicId, tokenId, grid: gridAcct, escrow, vault, ensParent },
+    config: { adminEnabled, publicDemo, network, topicId, tokenId, grid: gridAcct, escrow, escrowContract, vault, ensParent },
     ens: { parent: cfg.ensParent, reachable: fleet !== null, fleet: (fleet ?? []).map((f) => f.label) },
     grid: gridView,
     agents,
     accounts,
     totals: marketTotals(log),
-    pendingApprovals: state.pendingApprovals.map((a) => ({ agent: a.agent, schedule: a.schedule, amount: a.amount, release: a.release, round: a.round })),
+    pendingApprovals: state.pendingApprovals.map((a) => ({ agent: a.agent, schedule: a.schedule, contract: a.contract, amount: a.amount, release: a.release, round: a.round })),
     governed,
     rounds: buildRounds(log),
   };

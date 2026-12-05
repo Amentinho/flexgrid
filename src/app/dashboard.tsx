@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Dashboard as View, DashboardAgent } from "@/lib/dashboard/load";
 import type { RoundView } from "@/lib/dashboard/view";
 import { PriceChart } from "./price-chart";
+import { extractTxs } from "@/lib/dashboard/txs";
+import { OWNER_EVENTS } from "@/lib/sim/devices";
 
 const TZ = "Europe/Madrid";
 const fmtTime = (iso: string, withDay = false) =>
@@ -17,6 +19,7 @@ function links(network: string) {
     account: (id: string) => `${hs}/account/${id}`,
     tx: (id: string) => `${hs}/transaction/${id.replace(/\?scheduled$/, "")}`,
     schedule: (id: string) => `${hs}/schedule/${id}`,
+    contract: (id: string) => `${hs}/contract/${id}`,
     ens: (name: string) => `https://sepolia.app.ens.domains/${name}`,
     eth: (addr: string) => `https://sepolia.etherscan.io/address/${addr}`,
     etx: (hash: string) => `https://sepolia.etherscan.io/tx/${hash}`,
@@ -36,6 +39,7 @@ export function Dashboard() {
   const [token, setToken] = useState("");
   const [needToken, setNeedToken] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [events, setEvents] = useState<string[]>([]);
   const logRef = useRef<HTMLPreElement>(null);
 
   const refresh = useCallback(async () => {
@@ -71,7 +75,7 @@ export function Dashboard() {
     setRunning(true);
     setLog("Starting a round…\n");
     try {
-      const res = await fetch("/api/round", { method: "POST", headers: headers(), body: JSON.stringify({ force: true }) });
+      const res = await fetch("/api/round", { method: "POST", headers: headers(), body: JSON.stringify({ force: true, events }) });
       if (!res.ok || !res.body) {
         const body = await res.json().catch(() => ({}));
         if (res.status === 401 || res.status === 403) setNeedToken(true);
@@ -90,17 +94,20 @@ export function Dashboard() {
       setLog((l) => l + `Connection lost: ${e instanceof Error ? e.message : e}\n`);
     } finally {
       setRunning(false);
+      setEvents([]);
       setTimeout(refresh, 4000); // the mirror node lags consensus by a few seconds
     }
   }
 
-  async function approve(schedule: string) {
-    setBusy(schedule);
+  async function approve(a: View["pendingApprovals"][number]) {
+    const id = a.schedule ?? `${a.contract}|${a.round}|${a.agent}`;
+    setBusy(id);
     try {
-      const res = await fetch("/api/approve", { method: "POST", headers: headers(), body: JSON.stringify({ schedule }) });
+      const body0 = a.schedule ? { schedule: a.schedule } : { contract: a.contract, round: a.round, agent: a.agent };
+      const res = await fetch("/api/approve", { method: "POST", headers: headers(), body: JSON.stringify(body0) });
       const body = await res.json().catch(() => ({}));
       if (res.status === 401 || res.status === 403) setNeedToken(true);
-      setLog((l) => l + (res.ok ? `Approved ${schedule}: payout executed ${body.tx}\n` : `Approval of ${schedule} failed: ${body.error}\n`));
+      setLog((l) => l + (res.ok ? `Approved ${label(a.agent)}: payout released ${body.tx}\n` : `Approval for ${label(a.agent)} failed: ${body.error}\n`));
     } finally {
       setBusy(null);
       setTimeout(refresh, 4000);
@@ -207,26 +214,52 @@ export function Dashboard() {
               <span className="small muted">Writes need the admin token on the public site.</span>
             </div>
           )}
+          <div style={{ margin: "8px 0" }}>
+            <div className="small muted" style={{ marginBottom: 4 }}>Optional: make something happen during the delivery window (simulated owner events; an agent hit by one under-delivers and loses its bond).</div>
+            <div className="row">
+              {Object.entries(OWNER_EVENTS).map(([l, e]) => (
+                <label key={l} className="small" style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
+                  <input type="checkbox" checked={events.includes(l)} disabled={running} onChange={(x) => setEvents((cur) => (x.target.checked ? [...cur, l] : cur.filter((c) => c !== l)))} />
+                  {e.button}
+                </label>
+              ))}
+            </div>
+          </div>
           <div className="row">
             <button className="primary" onClick={runRound} disabled={running}>{running ? "Round running…" : "Run a round"}</button>
             <span className="small muted">takes 1–2 minutes</span>
           </div>
+          {view.config.publicDemo && (
+            <p className="small" style={{ margin: "8px 0 0" }}>
+              <b>Open demo:</b> anyone can run a round (one every few minutes) and approve payouts. Every click makes real testnet transactions; they appear below with links as they happen.
+            </p>
+          )}
           {log && <pre ref={logRef} className="log mono">{log}</pre>}
+          {log && <LiveTxs log={log} L={L} topic={view.config.topicId} />}
 
           {view.pendingApprovals.length > 0 && (
             <div style={{ marginTop: 14 }}>
               <h2>Waiting for human approval</h2>
-              <p className="small muted">Large payouts sit in a 2-of-2 vault. The release is a Hedera scheduled transaction that executes only when the approver signs.</p>
+              <p className="small muted">Large payouts wait for a human: either in the escrow contract (released by the approver's call) or in a 2-of-2 vault (a Hedera scheduled transaction that executes when the approver signs).</p>
               <table>
                 <tbody>
-                  {view.pendingApprovals.map((a) => (
-                    <tr key={a.schedule}>
-                      <td>{label(a.agent)}</td>
-                      <td>{a.release} {a.amount} FLEX</td>
-                      <td>{a.schedule && <a href={L.schedule(a.schedule)} target="_blank" rel="noreferrer">{a.schedule}</a>}</td>
-                      <td>{a.schedule && <button onClick={() => approve(a.schedule!)} disabled={busy === a.schedule}>{busy === a.schedule ? "Signing…" : "Approve"}</button>}</td>
-                    </tr>
-                  ))}
+                  {view.pendingApprovals.map((a) => {
+                    const id = a.schedule ?? `${a.contract}|${a.round}|${a.agent}`;
+                    return (
+                      <tr key={id}>
+                        <td>{label(a.agent)}</td>
+                        <td>{a.release} {a.amount} FLEX</td>
+                        <td>
+                          {a.schedule ? (
+                            <a href={L.schedule(a.schedule)} target="_blank" rel="noreferrer">{a.schedule}</a>
+                          ) : a.contract ? (
+                            <a href={L.contract(a.contract)} target="_blank" rel="noreferrer">contract {a.contract}</a>
+                          ) : null}
+                        </td>
+                        <td><button onClick={() => approve(a)} disabled={busy === id}>{busy === id ? "Signing…" : "Approve"}</button></td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -273,6 +306,31 @@ export function Dashboard() {
   );
 }
 
+/** Every transaction in the streamed log, newest last, each linked to its explorer. */
+function LiveTxs({ log, L, topic }: { log: string; L: Links; topic: string }) {
+  const txs = extractTxs(log);
+  if (!txs.length) return null;
+  return (
+    <div style={{ marginTop: 10 }}>
+      <h3 style={{ margin: "0 0 4px" }}>Transactions, live ({txs.length})</h3>
+      <table className="small">
+        <tbody>
+          {txs.map((t) => (
+            <tr key={t.id}>
+              <td><span className="badge">{t.chain === "Hedera" ? "Hedera" : "Sepolia"}</span></td>
+              <td>{t.what}</td>
+              <td className="mono"><a href={t.chain === "Hedera" ? L.tx(t.id) : L.etx(t.id)} target="_blank" rel="noreferrer">{short(t.id, 8)} ↗</a></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="small muted" style={{ margin: "4px 0 0" }}>
+        Plus one Hedera consensus message per step on the <a href={L.topic(topic)} target="_blank" rel="noreferrer">audit topic</a>.
+      </p>
+    </div>
+  );
+}
+
 function Header({ view, L }: { view?: View; L?: Links }) {
   return (
     <header className="row spread">
@@ -286,6 +344,7 @@ function Header({ view, L }: { view?: View; L?: Links }) {
           <>
             <a className="badge" href={L.topic(view.config.topicId)} target="_blank" rel="noreferrer">HCS log {view.config.topicId}</a>
             <a className="badge" href={L.token(view.config.tokenId)} target="_blank" rel="noreferrer">FLEX {view.config.tokenId}</a>
+            {view.config.escrowContract && <a className="badge" href={L.contract(view.config.escrowContract)} target="_blank" rel="noreferrer" title="Smart contract that holds bonds and payments and decides payouts">Escrow contract {view.config.escrowContract}</a>}
             {view.config.ensParent && <a className="badge" href={L.ens(view.config.ensParent)} target="_blank" rel="noreferrer">ENS {view.config.ensParent}</a>}
           </>
         )}
@@ -434,6 +493,17 @@ function Round({ r, L, open }: { r: RoundView; L: Links; open: boolean }) {
       </summary>
       {n?.signal && <p className="why">Signal: {n.signal}</p>}
       {n?.why && <p className="why">{n.why}</p>}
+      {r.seed && (
+        <p className="small muted">
+          Simulated meter randomness:{" "}
+          {r.seed.source === "hedera-prng" && r.seed.tx ? (
+            <>Hedera PRNG drew {r.seed.value} after the bids were locked (<a href={L.tx(r.seed.tx)} target="_blank" rel="noreferrer">tx</a>)</>
+          ) : (
+            <>configured seed {r.seed.value}</>
+          )}
+          {r.seed.events?.length ? <> · visitor events: {r.seed.events.map((l) => OWNER_EVENTS[l]?.button ?? l).join(", ")}</> : null}
+        </p>
+      )}
 
       <table>
         <thead><tr><th>Agent</th><th>Bid</th><th>Decided by</th><th>Guardrails</th><th>Why</th></tr></thead>

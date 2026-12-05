@@ -32,6 +32,8 @@ export interface RoundView {
   bids: (Ev<"bid"> & { guardrails: Ev<"guardrail">[] })[];
   award?: Ev<"award">;
   outcomes: AgentOutcome[];
+  /** Where the simulated meter's randomness came from, and any visitor-triggered owner events. */
+  seed?: Ev<"seed">;
   /** Short status for the list. */
   status: "bidding" | "unfilled" | "delivering" | "settled" | "awaiting approval";
 }
@@ -82,6 +84,9 @@ export function buildRounds(log: LoggedEvent[], limit = 12): RoundView[] {
         break;
       case "escrow":
         outcome(r, e.agent).escrow.push(e);
+        break;
+      case "seed":
+        r.seed = e;
         break;
       case "reading":
         outcome(r, e.agent).reading = e;

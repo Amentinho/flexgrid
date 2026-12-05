@@ -81,6 +81,21 @@ export const readingEvent = z.object({
   cause: z.string().max(160).optional(),
 });
 
+/**
+ * The randomness behind this round's SIMULATED meter, drawn after the bids are locked (so no agent can know it
+ * when bidding). `hedera-prng`: a Hedera PRNG transaction (`tx`) produced `value`; `configured`: the PRNG was
+ * unavailable and the configured seed was used. `events` lists owner events a visitor triggered for this round.
+ * With these fields anyone can replay every reading of the round.
+ */
+export const seedEvent = z.object({
+  ...base,
+  t: z.literal("seed"),
+  source: z.enum(["hedera-prng", "configured"]),
+  value: z.string().min(1).max(40),
+  tx: z.string().optional(),
+  events: z.array(z.string().max(20)).max(8).optional(),
+});
+
 export const verifyEvent = z.object({
   ...base,
   t: z.literal("verify"),
@@ -116,6 +131,7 @@ export const approvalEvent = z.object({
   amount,
   state: z.enum(["required", "approved", "rejected"]),
   schedule: z.string().optional(), // Hedera schedule id holding the pending vault release
+  contract: z.string().optional(), // FlexEscrow contract id holding the pending release (escrow-contract mode)
   release: z.enum(["settle", "penalty"]).optional(),
   price: amount.optional(),
   failures: z.number().int().nonnegative().optional(),
@@ -161,6 +177,7 @@ export const flexEvent = z.discriminatedUnion("t", [
   awardEvent,
   escrowEvent,
   readingEvent,
+  seedEvent,
   verifyEvent,
   settleEvent,
   penaltyEvent,
