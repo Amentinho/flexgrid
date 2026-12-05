@@ -235,21 +235,30 @@ export async function runRound(d: RoundDeps): Promise<RoundSummary> {
 
     // 6. ENS: pruned agents lose their subname; the others publish their own delivery record.
     if (d.ens) {
-      const ensJobs = outcomes.map(async (o) => {
-        const history = [...(state.histories[ens(o.agent)] ?? []), o.verification.ok];
-        try {
-          if (o.standing.prune) {
-            const tx = await d.ens!.prune(o.agent);
-            say(`  ENS: ${ens(o.agent)} unregistered${tx ? ` (${tx})` : ""} and removed from the fleet`);
-          } else {
+      const ensFail = (o: (typeof outcomes)[number], e: unknown) =>
+        say(`  ENS: ${o.agent} update failed (${e instanceof Error ? e.message.split("\n")[0] : e}); the HCS log still has the outcome`);
+      // Status writes are signed by each agent's own key, so they can run in parallel.
+      const statusJobs = outcomes
+        .filter((o) => !o.standing.prune)
+        .map(async (o) => {
+          const history = [...(state.histories[ens(o.agent)] ?? []), o.verification.ok];
+          try {
             const tx = await d.ens!.reportStatus(o.agent, history);
             if (tx) say(`  ENS: ${o.agent} agent wrote its own status to ${ens(o.agent)} (${tx})`);
+          } catch (e) {
+            ensFail(o, e);
           }
+        });
+      // Prunes are signed by the operator and each rewrites the fleet record: one at a time.
+      for (const o of outcomes.filter((o) => o.standing.prune)) {
+        try {
+          const tx = await d.ens.prune(o.agent);
+          say(`  ENS: ${ens(o.agent)} unregistered${tx ? ` (${tx})` : ""} and removed from the fleet`);
         } catch (e) {
-          say(`  ENS: ${o.agent} update failed (${e instanceof Error ? e.message.split("\n")[0] : e}); the HCS log still has the outcome`);
+          ensFail(o, e);
         }
-      });
-      await Promise.all(ensJobs);
+      }
+      await Promise.all(statusJobs);
     }
     return summary;
   } finally {

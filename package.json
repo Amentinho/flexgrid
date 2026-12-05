@@ -17,7 +17,8 @@
     "round": "tsx scripts/run-round.ts",
     "approve": "tsx scripts/approve.ts",
     "ens:setup": "tsx scripts/ens-setup.ts",
-    "readmit": "tsx scripts/readmit.ts"
+    "readmit": "tsx scripts/readmit.ts",
+    "vercel:env": "tsx scripts/vercel-env.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",

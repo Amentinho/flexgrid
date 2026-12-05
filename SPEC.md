@@ -42,9 +42,9 @@ Libraries: `@hiero-ledger/sdk` ✅, `@hashgraph/hedera-agent-kit` + `@hashgraph/
 |---|---|---|---|
 | `grid` | buyer | budget cap per round; payouts above `APPROVAL_THRESHOLD` need a human click | — |
 | `ev` | 11 kW charger, car needs X kWh | car ≥ target kWh by deadline (e.g. 07:00) | low; rises as slack before deadline shrinks |
-| `heatpump` | 6 kW heat pump | indoor temp stays in [min, max] °C | depends on outdoor temp (Open-Meteo) and preheat cost |
+| `heatpump` | 5 kW heat pump | indoor temp stays in [min, max] °C | depends on outdoor temp (Open-Meteo) and preheat cost |
 | `boiler` (water heater) | 3 kW element, tank | tank ≥ min °C at morning draw | very low, small capacity |
-| `workshop` | 15 kW machines | no shift during booked jobs | high (lost work); **lower physical reliability** in the sim |
+| `workshop` | 12 kW of deferrable machines | no shift during booked jobs | high (lost work); **lower physical reliability** in the sim |
 
 **Grid agent decision:** reads the 48h carbon forecast, picks the highest-intensity window within the next N hours, sizes the need (kW) and a price cap, and posts it. The LLM writes the rationale and may adjust within bounds; guardrails clamp kW, window length and cap to configured limits.
 
@@ -142,15 +142,9 @@ Set up by `npm run ens:setup` (idempotent), used by every round. Contract calls 
 6. Failure counter check → maybe `prune`: unregister subname, revoke role, update `agent-fleet`, HCS event.
 7. UI re-reads HCS + ENS and shows the round, balances and links to HashScan / Sepolia Etherscan / ENS app.
 
-## 8. Demo plan (≈3 min)
+## 8. Demo plan (≈3½ min)
 
-1. ENS fleet tree: parent → 5 subnames, records resolving live (context, endpoints, Hedera account, payment preference); one agent updates its own record with its delegated key.
-2. Grid posts a need from the live carbon forecast ("reduce 20 kW, 18:00–19:00, cap 60 FLEX").
-3. Agents bid differently, with rationale and guardrail hits visible (e.g. heat pump clamped by comfort limit).
-4. Award → escrow transfers in HTS; winners deliver (simulated meter, labelled).
-5. Workshop under-delivers → bond forfeited; second failure → subname pruned, disappears from the fleet.
-6. Everything verifiable on HashScan (token transfers, HCS topic) and Sepolia (ENS).
-7. (Phase 2, if built) governed payout: allowed vs rejected on-chain.
+Scene by scene, with preparation and fallbacks: [`docs/demo-plan.md`](docs/demo-plan.md). Arc: live Spanish prices → ENS fleet and self-written records → a round run from the dashboard (bids, guardrails, Agent Kit bonds) → SIMULATED delivery, pay or forfeit → second failure prunes the workshop's ENS name → HashScan proof → vault approval / readmit.
 
 ## 9. Risks and open questions
 

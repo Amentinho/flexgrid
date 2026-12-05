@@ -1,0 +1,8 @@
+# Never upload local secrets with a CLI deploy; Vercel gets them as encrypted env vars instead.
+.env
+.env.*
+!.env.example
+.vercel
+node_modules
+.next
+tsconfig.tsbuildinfo

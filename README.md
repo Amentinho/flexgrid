@@ -1,0 +1,151 @@
+# FLEXGRID — an energy flexibility market run by AI agents
+
+When the Spanish grid is at its most expensive hour, some electricity use can wait: an EV can pause charging, a heat pump can coast, a water heater can hold. FLEXGRID is a market where a **grid agent** buys that flexibility and **load agents** compete to sell it. Agents bid in a reverse auction, the winners lock a bond and shed load, and they are paid in an HTS token **only if the reduction is verified**. Agents that keep failing lose their ENS name and their place in the market.
+
+- **Live demo:** _link added after deployment_
+- **Hedera testnet:** FLEX token [`0.0.11731669`](https://hashscan.io/testnet/token/0.0.11731669) · audit log (HCS topic) [`0.0.11731671`](https://hashscan.io/testnet/topic/0.0.11731671)
+- **ENS (Sepolia, ENSv2):** [`flexgrid.eth`](https://sepolia.app.ens.domains/flexgrid.eth) with one subname per agent
+
+> **Simulated vs real.** Grid prices, demand, CO2 and weather are **live public data** (Red Eléctrica de España, Open-Meteo), with labelled recorded fallbacks. The **meter readings are SIMULATED**: a seeded, deterministic simulator models each device minute by minute. Every token transfer, HCS message and ENS record is real, on public testnets. FLEX is a test token with no real value; the app treats it as notionally worth €1.
+
+---
+
+## How a round works
+
+1. **The grid agent plans a need.** It reads today's and tomorrow's 15-minute spot prices for peninsular Spain, forecast demand and the daily CO2 intensity, picks the most expensive hour in the next 24 h, and sizes the request: how far that hour sits above the daily average sets the kW; the price spread plus the CO2 avoided (at €80/t) sets the €/kWh it will pay. Posted to HCS as a `need`.
+2. **The market invites the fleet listed in ENS.** The parent name's `flexgrid.fleet` record lists who may bid. A pruned agent is not on it, so it is not invited.
+3. **Each load agent decides its bid:** feasibility (physics) → decision (Claude, or a rule-based fallback) → guardrails (code). Bids and every guardrail hit go to HCS.
+4. **Reverse auction:** the cheapest set of bids that covers the need within the grid's budget wins (exact search; partial fills allowed).
+5. **Escrow:** the grid locks the payment and each winner locks a bond **itself, through the Hedera Agent Kit**, under policies that only allow FLEX to the escrow account, one recipient, up to the owner's bond limit.
+6. **Delivery (SIMULATED meter):** before/after readings with the cause of any shortfall ("owner took the car early", "shower forced a reheat").
+7. **Settlement:** delivered ≥ 90% of the commitment → paid plus bond back. Otherwise the payment is refunded to the grid and the bond is forfeited. Payouts above `APPROVAL_THRESHOLD_FLEX` wait in a 2-of-2 vault for a human **Approve** click (a Hedera scheduled transaction).
+8. **Identity consequences on ENS:** each agent writes its own delivery record to its own name with its own key. An agent with **2 failures in its last 3 awarded rounds is pruned**: its write access is revoked, its subname unregistered and it leaves the fleet record. The operator can **readmit** it later, which re-issues the name and starts its history afresh.
+
+Every step is a message on the HCS topic. The dashboard rebuilds all rounds, balances, histories and pruned agents from that log, with no database.
+
+## The agents
+
+| Agent | Device | Owner mandate (never broken) | Cost of shifting |
+|---|---|---|---|
+| `grid.flexgrid.eth` | buyer | at most €10 per round; large payouts need human approval | — |
+| `ev.flexgrid.eth` | 11 kW charger | car charged to target by the deadline | €0.03/kWh |
+| `heatpump.flexgrid.eth` | 5 kW heat pump | room stays in its comfort band (real Barcelona outdoor temperature) | €0.06/kWh |
+| `boiler.flexgrid.eth` | 3 kW water heater | tank hot enough for the morning | €0.02/kWh |
+| `workshop.flexgrid.eth` | 12 kW of machines that can wait | no shift during booked jobs | €0.05/kWh, least reliable |
+
+### Decision logic of a load agent
+
+1. **Feasibility (code):** the most kW the device can shed in that window without breaking its mandate: energy balance for the EV and the tank, a first-order thermal model for the heat pump, the job book for the workshop. Zero means no bid.
+2. **Decision:** with an `ANTHROPIC_API_KEY`, Claude (structured output, zod schema) receives the need, the mandate, the feasible maximum, its private cost floor, recent clearing prices from the HCS log and live signals, and returns `{bid, kW, price, why}`. Without a key, or on any error, a deterministic rule bids the cost floor plus a markup. Each bid is tagged on HCS with `decidedBy: "llm"` (and the model) or `"fallback"`.
+3. **Guardrails (code, never the prompt):** kW ≤ feasible maximum and ≤ the need, price ≥ cost floor, total ≤ the grid's cap, bond affordable and within the owner's limit. A clamped value is logged as a `guardrail` event, and the clamped bid is what gets used.
+4. **On the money path**, the Agent Kit policies above block any bond transfer the mandate doesn't allow before anything is signed.
+
+## Hedera
+
+| What | How it's used |
+|---|---|
+| **HTS** | FLEX fungible token (2 decimals). Payments, bonds, forfeits. |
+| **HCS** | One audit topic. 12 event types (`need`, `bid`, `guardrail`, `award`, `escrow`, `reading`, `verify`, `settle`, `penalty`, `approval`, `prune`, `readmit`), compact JSON ≤ 1024 bytes, long rationales trimmed with a sha256 of the full text. Read back through the mirror node. |
+| **Hedera Agent Kit** | Load agents lock their bond with the kit's `transfer_fungible_token` tool. A custom `EscrowOnlyBondPolicy` and the kit's `MaxRecipientsPolicy(1)` guard it, and the kit's `HcsAuditTrailHook` logs the call. |
+| **Schedule Service** | Payouts above the threshold sit in a vault with a 2-of-2 key. The settlement key creates a `ScheduleCreate`; it executes only once the approver signs. |
+| **Accounts** | ECDSA (secp256k1) accounts: grid `0.0.11731661`, escrow `0.0.11731663`, vault `0.0.11732013`, ev `0.0.11731664`, heatpump `0.0.11731665`, boiler `0.0.11731667`, workshop `0.0.11731668`. The same key is the agent's Ethereum address, so one key is one identity on both chains. |
+
+**Trust model, stated openly:** the escrow key is held by the settlement service, the same party that runs the meter simulator. The vault approval makes the human check on large payouts on-chain and verifiable. In this demo the approver key sits server-side behind the admin token; in production it would be the approver's own wallet.
+
+## ENS (ENSv2 on Sepolia)
+
+```
+flexgrid.eth                 operator's Permissioned Resolver
+│  flexgrid.fleet            grid,ev,heatpump,workshop,boiler   ← who may bid
+│  flexgrid.token / .topic / .hedera-network                    ← where the market lives
+│  agent-endpoint[web]       the live dashboard
+├─ grid.flexgrid.eth         ┐ each subname: a token owned by the agent's own address,
+├─ ev.flexgrid.eth           │ issued from a UserRegistry the operator controls, pointing at
+├─ heatpump.flexgrid.eth     │ its own Permissioned Resolver with
+├─ boiler.flexgrid.eth       │   description, agent-context (ENSIP-26), flexgrid.role,
+└─ workshop.flexgrid.eth     ┘   flexgrid.hedera-account, flexgrid.mandate, flexgrid.status
+```
+
+- **ENS decides who is in the market.** Rounds invite only the agents listed in `flexgrid.fleet`, and the dashboard shows each agent's owner address, Hedera account, mandate and status by resolving its name on Sepolia. The device models live in code; who is in, and what each agent publishes, live in ENS.
+- **Agents speak for themselves.** Each agent can write exactly one key, `flexgrid.status`, on its own name. The resolver grants it per name and per key, and the agent signs with its own key: "active; last 3 awarded: ok ok fail; 1 failure".
+- **Consequences are on-chain.** Prune = revoke that write access, `unregister` the subname (it stops resolving) and drop it from the fleet record. Readmit reverses it. Both are also logged to HCS.
+- Built against the deployed ENSv2 Sepolia contracts; where the docs differed from the deployed ABIs we followed the deployment files (notes in [`docs/research/findings.md`](docs/research/findings.md)).
+
+## Architecture
+
+```
+  Red Eléctrica (prices, demand, CO2) ─┐
+  Open-Meteo (Barcelona temperature) ──┼─► grid agent ──► need
+  recorded fallbacks, labelled ────────┘                   │
+                                                           ▼
+  ENS Sepolia ── fleet + records ──► load agents: feasibility → Claude/fallback → guardrails
+       ▲                                                   │ bids
+       │ status writes, prune, readmit                     ▼
+       └────────────── Next.js app (server routes) ◄── auction → escrow (Agent Kit) →
+                              │                         SIMULATED meter → settle / penalty / vault
+                              ▼
+                     Hedera testnet: HTS FLEX · HCS audit topic · scheduled payouts
+                              │
+                     mirror node ──► dashboard (rounds, balances, histories rebuilt from HCS)
+```
+
+One Next.js (App Router, TypeScript) app holds the UI, the API routes and the agents. Agents are separate modules with their own keys, mandates and private costs; they only see the public need and outcomes. Code map: `src/lib/agents` (grid planning, bidding, guardrails, Agent Kit bond), `src/lib/market` (round, auction, verification, state from HCS, readmit), `src/lib/sim` (simulated devices and meter), `src/lib/hedera` (HTS, escrow, vault, schedules), `src/lib/hcs` (events, logger, mirror reader), `src/lib/ens` (ENSv2 contracts, records, prune/readmit), `src/lib/data` (REE, weather, GB option), `src/app` (dashboard and API). The full design and checklist are in [`SPEC.md`](SPEC.md).
+
+## Why it matters, and what's next
+
+**The gap.** Households and small businesses own a lot of flexible demand (EVs, heat pumps, water heaters, workshop machines), but each one is too small to trade on a flexibility market, and nobody can check whether a promised reduction really happened. FLEXGRID gives each device an agent that bids on its owner's behalf within hard limits, pays only for verified delivery, and keeps a public record that decides who is trusted next time.
+
+**Business model (proposal).** The market operator (for example an energy retailer or an independent aggregator) takes a fee on each verified, settled kWh. Device owners earn from flexibility they already have. The grid side pays only for delivered reductions, with bonds covering failures.
+
+**Why Hedera.** Each round is many small, cheap, ordered events: on the live testnet log, a completed round averages about 22 HCS messages and 9 FLEX transfers. Every device is its own Hedera account. Scheduled transactions turn human approval into an on-chain step, and the Agent Kit's policies keep agents' money moves inside their mandate.
+
+**Roadmap.**
+1. Replace the simulated meter with real smart-meter data (in Spain, for example, the Datadis platform) and attested device telemetry.
+2. Let owners hold their agent's key and approve large payouts from their own wallet.
+3. Run agents as separate services with A2A endpoints published in ENS (`agent-endpoint`).
+4. Settle with a regulated stable asset instead of the FLEX test token, then move to mainnet.
+
+## Run it yourself
+
+Needs Node 20+, a Hedera testnet account ([portal.hedera.com](https://portal.hedera.com)) with an ECDSA key, and some Sepolia ETH for ENS.
+
+```bash
+npm install
+cp .env.example .env         # fill in HEDERA_OPERATOR_ID / HEDERA_OPERATOR_KEY, SEPOLIA_RPC_URL, ENS_*
+npm run bootstrap            # creates accounts, FLEX token, HCS topic, vault; writes the ids to .env.bootstrap, copy them into .env
+npm run ens:setup            # registers the parent name, agent subnames and records on Sepolia
+npm run dev                  # dashboard on http://localhost:3000
+```
+
+| Command | What it does |
+|---|---|
+| `npm test` | Unit tests (auction, verification, guardrails, HCS encoding, ENS records, state, dashboard) |
+| `npm run sim` | Offline multi-round preview, no chain |
+| `npm run round` | One real round on testnet (`--force` to plan from a recorded day, `--approve`, `--no-ens`) |
+| `npm run approve` | List payouts waiting in the vault, or approve one by schedule id |
+| `npm run readmit -- workshop` | Let a pruned agent back in |
+| `npm run smoke:hedera` / `smoke:bond` / `smoke:approval` | Testnet checks of escrow, Agent Kit bond policies and the scheduled vault payout |
+
+Set `GRID_REGION=GB` to run on Great Britain data instead (carbon intensity and Elexon, London weather).
+
+**Deploying (Vercel):** `npx vercel link`, then `npm run vercel:env` copies the needed variables from `.env` to the project (keys as Sensitive, values never printed), then `npx vercel --prod`. Set `ADMIN_TOKEN` so only you can run rounds; without it the public site is read-only. Put the URL in `PUBLIC_URL` and re-run `npm run ens:setup` to publish it as `agent-endpoint[web]` on `flexgrid.eth`.
+
+## Limitations
+
+- Meter readings are simulated; the escrow and simulator are run by one trusted settlement service.
+- All agents run inside one app process (separate keys and information, shared server).
+- REE publishes CO2 per day only, so CO2 is a daily average, not hourly.
+- Payout approval uses a server-held approver key in the demo.
+
+## AI usage
+
+This project was built with **Claude Code** (Anthropic, model Claude Opus 5.5) as the coding agent, directed by the project owner, who is not a developer.
+
+- **What the owner did:** wrote the brief ([`docs/prompts/01-kickoff.md`](docs/prompts/01-kickoff.md)), chose the product direction (Spain and euros, the four devices, readmit), set the security rules (no secrets in git, docs-first, simulator labelled), created and funded the testnet and Sepolia wallets, ran the commands, and reviewed each slice in the browser.
+- **What Claude Code did:** read the Hedera docs (through the `hedera-docs` MCP server), the ENS docs and the ENSv2 deployment files, and recorded what it found and where the docs differed from what was deployed ([`docs/research/`](docs/research/)); wrote [`SPEC.md`](SPEC.md) and kept it current; wrote the code and tests; ran testnet and Sepolia transactions with the owner's keys from `.env`; debugged against live chains.
+- **AI at runtime:** load agents can decide bids with Claude (`claude-opus-5-5` by default, `LLM_MODEL` to change), using structured output. Guardrails in code re-check every number, and a deterministic fallback takes over without a key or on any error. Each bid on HCS says which one decided.
+- **Prompts and planning notes** are in [`docs/`](docs/).
+
+## Demo
+
+The video plan is in [`docs/demo-plan.md`](docs/demo-plan.md).
