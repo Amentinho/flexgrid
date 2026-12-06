@@ -5,7 +5,7 @@ import { loadMarketConfig } from "@/lib/hedera/config";
 import { readmitAgent } from "@/lib/market/readmit";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 /**
  * Admin: let a pruned agent back in. Re-issues its ENS subname and logs `readmit` to HCS.
