@@ -1,6 +1,6 @@
-# Demo video plan (about 3½–4 minutes)
+# Demo video plan (about 3½ minutes)
 
-ETHGlobal wants 2–4 minutes in your own voice; the Hedera track allows up to 5. Aim for 3½. The lines under each scene are talking points: say them in your own words.
+**Hard rules (ETHGlobal): 2 to 4 minutes, or it is rejected automatically; at least 720p; your voice; no music.** Aim for 3½ minutes so there is margin, and check the length of the exported file before uploading. The lines under each scene are talking points: say them in your own words.
 
 ## Before you record
 
@@ -8,7 +8,7 @@ ETHGlobal wants 2–4 minutes in your own voice; the Hedera track allows up to 5
 2. **Give the EV one failure first**, so a live prune is one bad round away. The rule is 2 failures in the last 3 awarded rounds, and readmit clears the history. Tick **EV owner takes the car early** and run one round: the EV usually wins (cheap and large) and then fails. Its card shows one red dot. Each round takes 1–2 minutes. The open demo allows one round every 3 minutes.
 3. **Bloxchain scene (needed for the Bloxchain prize: one allowed and one rejected action on-chain):** leave one reward waiting for approval (don't click Approve before recording). "Try to pay an address outside the fleet" is always there; a "Try to pay <agent> (pruned)" button appears once an agent is pruned.
 4. **Tabs open** in this order: the live dashboard, HashScan topic `0.0.11731671`, HashScan contract `0.0.11748407`, `sepolia.app.ens.domains/flexgrid.eth`, `sepolia.app.ens.domains/ev.flexgrid.eth`.
-5. **Screen recorder** at 1080p, browser zoom 110–125% so text is readable, notifications off.
+5. **Screen recorder** at 1080p (QuickTime: File → New Screen Recording, microphone on; or Cmd+Shift+5 → Options → your microphone), browser zoom 110–125% so text is readable, notifications off.
 6. If the EV doesn't win the recorded round, the event has no effect (the log says so). Run another round and cut to it. Video editing is allowed; say that the meter is simulated.
 
 ## Scenes
@@ -25,6 +25,8 @@ ETHGlobal wants 2–4 minutes in your own voice; the Hedera track allows up to 5
 | 3:10–3:25 | (optional) Approve a waiting payout, or show **Readmit** | Large payouts wait in the contract until the approver signs. A pruned agent can be readmitted, with a fresh start. |
 | 3:25–3:45 | (Bloxchain: required for that prize) **Governed payouts**: click **Approve** on a waiting reward, then **Try to pay workshop**, then open the reverted tx on Etherscan | The grid also rewards verified agents from a Bloxchain governed account on Sepolia. The agent can only ask; a human signature releases it. The allowlist is the ENS fleet, so the pruned EV is refused by the contract itself. |
 | 3:45–3:55 | Dashboard | Live data, agents that decide with guardrails, settlement only on verified delivery, identity with consequences. Thank you. |
+
+**Keeping it under 4 minutes:** a round takes 1–2 minutes live, so cut the waiting in editing (QuickTime: Edit → Trim, or record each scene as its own clip and join them in iMovie). If you are still over, drop the optional 3:10–3:25 scene. When the bids appear, read one of Claude's explanations aloud (for example why the heat pump declined): it shows the agent reasoning.
 
 ## If something goes wrong while recording
 
