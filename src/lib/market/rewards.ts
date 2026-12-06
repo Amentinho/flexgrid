@@ -21,6 +21,10 @@ export async function approveReward(d: { cfg: MarketConfig; blox: GovernedMarket
   const account = (await d.blox.account()).toLowerCase();
   const pending = state.pendingRewards.find((r) => r.bloxTx === d.bloxTx && r.account.toLowerCase() === account);
   if (!pending) return { ok: false as const, error: "Not pending (already approved, unknown, or the mirror node hasn't caught up yet)." };
+  // A pruned agent left the allowlist, so the account would refuse to pay it: say so instead of sending.
+  const lbl = pending.agent.split(".")[0];
+  const allowed = await d.blox.allowed();
+  if (!allowed.includes(lbl)) return { ok: false as const, error: `${lbl} is not on the allowlist (pruned), so the governed account will not pay it. Readmit it to release its rewards.` };
   const tx = await d.blox.approve(d.bloxTx);
   await logWith(d.cfg, { ...pending, state: "approved", tx });
   return { ok: true as const, tx, agent: pending.agent, wei: pending.wei };

@@ -441,7 +441,13 @@ function Governed({ g, agents, L, busy, onApprove, onTest, log, topic }: { g: No
                 <td>{label(p.agent)}</td>
                 <td>{eth(p.wei)} ETH {p.tx && <a href={L.etx(p.tx)} target="_blank" rel="noreferrer">request</a>}</td>
                 <td className="mono">{p.round}</td>
-                <td><button onClick={() => onApprove(p.bloxTx)} disabled={busy === `reward:${p.bloxTx}`}>{busy === `reward:${p.bloxTx}` ? "Signing…" : "Approve"}</button></td>
+                <td>
+                  {g.allowlist && !g.allowlist.includes(label(p.agent)) ? (
+                    <span className="badge bad" title="Pruned agents leave the allowlist; the account will not pay them until they are readmitted">blocked: {label(p.agent)} pruned</span>
+                  ) : (
+                    <button onClick={() => onApprove(p.bloxTx)} disabled={busy === `reward:${p.bloxTx}`}>{busy === `reward:${p.bloxTx}` ? "Signing…" : "Approve"}</button>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>

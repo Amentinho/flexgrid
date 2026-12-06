@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/dashboard/error";
 import { agentKeysOf, authorizeAdmin } from "@/lib/dashboard/admin";
 import { governedMarketFromEnv } from "@/lib/blox/market";
 import { loadMarketConfig } from "@/lib/hedera/config";
@@ -19,6 +20,6 @@ export async function POST(req: Request) {
     const r = await approveReward({ cfg, blox, bloxTx });
     return Response.json(r, { status: r.ok ? 200 : 404 });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message.split("\n")[0] : String(e) }, { status: 500 });
+    return Response.json({ error: errorText(e) }, { status: 500 });
   }
 }
