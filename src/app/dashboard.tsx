@@ -37,6 +37,12 @@ export function Dashboard() {
   const [view, setView] = useState<View | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [log, setLog] = useState<string>("");
+  // Bloxchain actions report next to their buttons, far below the round log.
+  const [govLog, setGovLog] = useState<string>("");
+  const say = (line: string) => {
+    setLog((l) => l + line);
+    setGovLog((l) => l + line);
+  };
   const [running, setRunning] = useState(false);
   const [token, setToken] = useState("");
   const [needToken, setNeedToken] = useState(false);
@@ -125,10 +131,10 @@ export function Dashboard() {
 
   async function approveReward(bloxTx: string) {
     setBusy(`reward:${bloxTx}`);
-    setLog((l) => l + `Signing approval of governed reward ${bloxTx} (owner signs, broadcaster submits on Sepolia)…\n`);
+    say(`Signing approval of governed reward ${bloxTx} (owner signs, broadcaster submits on Sepolia, about 30 s)…\n`);
     try {
       const { res, json } = await post("/api/reward/approve", { bloxTx });
-      setLog((l) => l + (res.ok ? `Reward ${bloxTx} to ${label(json.agent)} approved and paid: ${json.tx}\n` : `Approval of reward ${bloxTx} failed: ${json.error}\n`));
+      say(res.ok ? `Reward ${bloxTx} to ${label(json.agent)} approved and paid: ${json.tx}\n` : `Approval of reward ${bloxTx} failed: ${json.error}\n`);
     } finally {
       setBusy(null);
       setTimeout(refresh, 4000);
@@ -137,10 +143,10 @@ export function Dashboard() {
 
   async function guardTest(agent: string) {
     setBusy(`guard:${agent}`);
-    setLog((l) => l + `Grid agent tries to reward ${agent === "outsider" ? "an address outside the fleet" : agent}, which is not on the governed account's allowlist…\n`);
+    say(`Grid agent tries to reward ${agent === "outsider" ? "an address outside the fleet" : agent}, which is not on the governed account's allowlist (about 30 s)…\n`);
     try {
       const { res, json } = await post("/api/reward/test", { agent });
-      setLog((l) => l + (res.ok ? `Rejected on-chain by the Bloxchain account: ${json.reason}${json.tx ? `  ${json.tx}` : ""}. Logged to HCS.\n` : `Guard test: ${json.error}\n`));
+      say(res.ok ? `Rejected on-chain by the Bloxchain account: ${json.reason}${json.tx ? `  ${json.tx}` : ""}. Logged to HCS.\n` : `Guard test: ${json.error}\n`);
     } finally {
       setBusy(null);
       setTimeout(refresh, 4000);
@@ -282,7 +288,7 @@ export function Dashboard() {
         </p>
       </section>
 
-      {view.governed && <Governed g={view.governed} agents={view.agents.map((a) => a.label)} L={L} busy={busy} onApprove={approveReward} onTest={guardTest} />}
+      {view.governed && <Governed g={view.governed} agents={view.agents.map((a) => a.label)} L={L} busy={busy} onApprove={approveReward} onTest={guardTest} log={govLog} topic={view.config.topicId} />}
 
       <section className="card">
         <div className="row spread">
@@ -404,7 +410,7 @@ function AgentCard({ a, L, onReadmit, busy }: { a: DashboardAgent; L: Links; onR
   );
 }
 
-function Governed({ g, agents, L, busy, onApprove, onTest }: { g: NonNullable<View["governed"]>; agents: string[]; L: Links; busy: string | null; onApprove: (bloxTx: string) => void; onTest: (agent: string) => void }) {
+function Governed({ g, agents, L, busy, onApprove, onTest, log, topic }: { g: NonNullable<View["governed"]>; agents: string[]; L: Links; busy: string | null; onApprove: (bloxTx: string) => void; onTest: (agent: string) => void; log: string; topic: string }) {
   const outside = g.allowlist ? agents.filter((a) => !g.allowlist!.includes(a)) : [];
   return (
     <section className="card">
@@ -452,8 +458,11 @@ function Governed({ g, agents, L, busy, onApprove, onTest }: { g: NonNullable<Vi
         <span className="small muted">the contract should refuse; the reverted Sepolia tx appears below</span>
       </div>
 
+      {log && <pre className="log mono" style={{ marginTop: 10 }}>{log}</pre>}
+      {log && <LiveTxs log={log} L={L} topic={topic} />}
+
       {g.recent.length > 0 && (
-        <details className="small" style={{ marginTop: 10 }}>
+        <details className="small" style={{ marginTop: 10 }} open>
           <summary>Recent reward decisions</summary>
           <table>
             <tbody>
