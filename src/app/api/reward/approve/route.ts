@@ -18,7 +18,7 @@ export async function POST(req: Request) {
     const blox = governedMarketFromEnv(process.env, agentKeysOf(cfg));
     if (!blox) return Response.json({ error: "The governed payout account is not configured (BLOX_RECOVERY)." }, { status: 500 });
     const r = await approveReward({ cfg, blox, bloxTx });
-    return Response.json(r, { status: r.ok ? 200 : 404 });
+    return Response.json(r, { status: r.ok ? 200 : "refused" in r && r.refused ? 409 : 404 });
   } catch (e) {
     return Response.json({ error: errorText(e) }, { status: 500 });
   }

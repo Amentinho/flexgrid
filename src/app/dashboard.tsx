@@ -134,7 +134,7 @@ export function Dashboard() {
     say(`Signing approval of governed reward ${bloxTx} (owner signs, broadcaster submits on Sepolia, about 30 s)…\n`);
     try {
       const { res, json } = await post("/api/reward/approve", { bloxTx });
-      say(res.ok ? `Reward ${bloxTx} to ${label(json.agent)} approved and paid: ${json.tx}\n` : `Approval of reward ${bloxTx} failed: ${json.error}\n`);
+      say(res.ok ? `Reward ${bloxTx} to ${label(json.agent)} approved and paid: ${json.tx}\n` : `${res.status === 409 ? "Refused" : "Approval failed"} (reward ${bloxTx}): ${json.error}\n`);
     } finally {
       setBusy(null);
       setTimeout(refresh, 4000);
@@ -443,7 +443,10 @@ function Governed({ g, agents, L, busy, onApprove, onTest, log, topic }: { g: No
                 <td className="mono">{p.round}</td>
                 <td>
                   {g.allowlist && !g.allowlist.includes(label(p.agent)) ? (
-                    <span className="badge bad" title="Pruned agents leave the allowlist; the account will not pay them until they are readmitted">blocked: {label(p.agent)} pruned</span>
+                    <span className="row">
+                      <span className="badge bad" title="Pruned agents leave the allowlist; the account will not pay them until they are readmitted">blocked: {label(p.agent)} pruned</span>
+                      <button onClick={() => onApprove(p.bloxTx)} disabled={busy === `reward:${p.bloxTx}`}>{busy === `reward:${p.bloxTx}` ? "Checking…" : "Try to approve"}</button>
+                    </span>
                   ) : (
                     <button onClick={() => onApprove(p.bloxTx)} disabled={busy === `reward:${p.bloxTx}`}>{busy === `reward:${p.bloxTx}` ? "Signing…" : "Approve"}</button>
                   )}
