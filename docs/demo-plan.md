@@ -1,4 +1,35 @@
-# Demo video plan (about 3½ minutes)
+# Demo video: short version (about 2:30)
+
+**Rule for every line:** say it while the thing happens on screen. Show, don't tell. ETHGlobal limits: 2 to 4 minutes, at least 720p, your voice, no music, never sped up (cutting waits is fine).
+
+## Prep (not recorded, about 6 minutes)
+
+1. Reload the dashboard (it also reloads itself after a new deployment).
+2. All four agents show "✓ active". If the water heater is pruned, click **Readmit** on its card (about a minute).
+3. Tick **Long hot shower** and click **Run a round**. The water heater fails once (one red dot on its card).
+4. Check that **Governed payouts** has at least two water-heater rewards waiting with an **Approve** button.
+5. Wait 3 minutes (one round every 3 minutes), scroll to the top, start recording.
+
+## Recording
+
+| Time | On screen | Say |
+|---|---|---|
+| 0:00–0:15 | Top of the dashboard, the price chart | Peak electricity is expensive and dirty, but some use can wait. FLEXGRID lets AI agents sell that wait to the grid, and they're only paid if they deliver. |
+| 0:15–0:30 | Scroll slowly over the fleet cards | Four device agents, each with an ENS name and a Hedera account. The grid agent buys; they sell. |
+| 0:30–0:50 | Governed payouts: click **Approve** on one water-heater reward; cut the wait; "approved and paid" appears under the buttons | Rewards come from a Bloxchain governed account. The agent can only ask; a human approves. Paid. |
+| 0:50–1:10 | Scroll up, tick **Long hot shower**, click **Run a round**; the bids appear (cut the wait) | Each agent asks Claude how much to offer, within its owner's rule. (Point at one reason, e.g. the EV sitting out because the car must charge for the morning.) |
+| 1:10–1:40 | The log: escrow lines, the random-number draw, the shower, FAILED, PRUNED | The winner locks a bond in a Hedera smart contract. The meter is simulated, seeded by Hedera's random numbers. A long shower: it under-delivers, the contract keeps its bond. Second failure: the market deletes its ENS name. |
+| 1:40–1:55 | Click the "ENS: unregistered" transaction in Transactions, live; back; the card shows the name struck through | Here's that deletion on Sepolia. |
+| 1:55–2:10 | **Escrow contract** badge: HashScan calls; back | Every payment is a contract call on Hedera, and every step is logged to Hedera's consensus service. |
+| 2:10–2:25 | Governed payouts: **Try to approve** on the water heater's remaining reward: "Refused" appears | Same agent, now pruned: the account refuses to pay it. |
+| 2:25–2:35 | Back to the top | Agents that bid, deliver, and lose their name if they don't. That's FLEXGRID. |
+
+If you stumble, pause 2 seconds and say the line again; the bad take gets cut.
+
+---
+
+# Demo video: long version (up to 4 minutes)
+
 
 **Hard rules (ETHGlobal): 2 to 4 minutes, or it is rejected automatically; at least 720p; your voice; no music.** Aim for 3½ minutes so there is margin, and check the length of the exported file before uploading. The lines under each scene are talking points: say them in your own words.
 
