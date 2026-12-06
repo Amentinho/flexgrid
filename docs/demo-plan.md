@@ -6,9 +6,10 @@
 
 1. Reload the dashboard (it also reloads itself after a new deployment).
 2. All four agents show "✓ active". If the water heater is pruned, click **Readmit** on its card (about a minute).
-3. Tick **Long hot shower** and click **Run a round**. The water heater fails once (one red dot on its card).
-4. Check that **Governed payouts** has at least two water-heater rewards waiting with an **Approve** button.
-5. Wait 3 minutes (one round every 3 minutes), scroll to the top, start recording.
+3. Look at the last round's bids: the agents that bid in the current window are the ones that can win. The grid's window moves during the day, so check again if time has passed.
+4. Tick the event of every agent that bid (usually **Long hot shower**; add **EV owner takes the car early** if the EV bid) and click **Run a round**. Each winner fails once (one red dot on its card). An event always makes its agent fail if it wins.
+5. Check that **Governed payouts** has at least two rewards waiting with an **Approve** button, for an agent that is still on the allowlist. If the buttons are missing, reload the page.
+6. Wait 3 minutes (one round every 3 minutes), scroll to the top, start recording.
 
 ## Recording
 
@@ -16,12 +17,12 @@
 |---|---|---|
 | 0:00–0:15 | Top of the dashboard, the price chart | Peak electricity is expensive and dirty, but some use can wait. FLEXGRID lets AI agents sell that wait to the grid, and they're only paid if they deliver. |
 | 0:15–0:30 | Scroll slowly over the fleet cards | Four device agents, each with an ENS name and a Hedera account. The grid agent buys; they sell. |
-| 0:30–0:50 | Governed payouts: click **Approve** on one water-heater reward; cut the wait; "approved and paid" appears under the buttons | Rewards come from a Bloxchain governed account. The agent can only ask; a human approves. Paid. |
-| 0:50–1:10 | Scroll up, tick **Long hot shower**, click **Run a round**; the bids appear (cut the wait) | Each agent asks Claude how much to offer, within its owner's rule. (Point at one reason, e.g. the EV sitting out because the car must charge for the morning.) |
+| 0:30–0:50 | Governed payouts: click **Approve** on one reward of an agent with one failure (e.g. the water heater); cut the wait (about 30 s); "approved and paid" appears under the buttons | Rewards come from a Bloxchain governed account. The agent can only ask; a human approves. Paid. |
+| 0:50–1:10 | Scroll up, tick the same events as in prep (**Long hot shower**, plus **EV owner takes the car early** if the EV has a failure), click **Run a round**; the bids appear (cut the wait) | Each agent asks Claude how much to offer, within its owner's rule. (Point at one reason, e.g. the EV sitting out because the car must charge for the morning.) |
 | 1:10–1:40 | The log: escrow lines, the random-number draw, the shower, FAILED, PRUNED | The winner locks a bond in a Hedera smart contract. The meter is simulated, seeded by Hedera's random numbers. A long shower: it under-delivers, the contract keeps its bond. Second failure: the market deletes its ENS name. |
 | 1:40–1:55 | Click the "ENS: unregistered" transaction in Transactions, live; back; the card shows the name struck through | Here's that deletion on Sepolia. |
 | 1:55–2:10 | **Escrow contract** badge: HashScan calls; back | Every payment is a contract call on Hedera, and every step is logged to Hedera's consensus service. |
-| 2:10–2:25 | Governed payouts: **Try to approve** on the water heater's remaining reward: "Refused" appears | Same agent, now pruned: the account refuses to pay it. |
+| 2:10–2:25 | Governed payouts: **Try to approve** on the pruned agent's remaining reward ("Refused" appears); if it has none left, **Try to pay <agent> (pruned)** ("Rejected on-chain" with the reverted tx) | Same agent, now pruned: the account refuses to pay it. |
 | 2:25–2:35 | Back to the top | Agents that bid, deliver, and lose their name if they don't. That's FLEXGRID. |
 
 If you stumble, pause 2 seconds and say the line again; the bad take gets cut.
