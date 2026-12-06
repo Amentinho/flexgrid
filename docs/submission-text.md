@@ -50,7 +50,7 @@ FLEXGRID is a market run by AI agents:
 - Escrow contract (Hedera testnet): https://hashscan.io/testnet/contract/0.0.11748407
 - HCS audit log: https://hashscan.io/testnet/topic/0.0.11731671
 - FLEX token: https://hashscan.io/testnet/token/0.0.11731669
-- ENS (ENSv2, Sepolia): live read of an agent's records https://flexgrid-ashy.vercel.app/api/agents/ev · ENS operator's transactions https://sepolia.etherscan.io/address/0x810B35B8981Af88af470162D1E6D8b26F1ba0f85 (ENS's Sepolia web apps don't list names on the current ENSv2 contracts yet)
+- ENS (ENSv2, Sepolia): live proof page per name, read from the contracts with Etherscan links https://flexgrid-ashy.vercel.app/ens/flexgrid.eth and https://flexgrid-ashy.vercel.app/ens/ev.flexgrid.eth · ENS operator's transactions https://sepolia.etherscan.io/address/0x810B35B8981Af88af470162D1E6D8b26F1ba0f85 (ENS's Sepolia web apps don't list names on the current ENSv2 contracts yet)
 - Bloxchain governed account: https://sepolia.etherscan.io/address/0x202dbA086191EB7e91D422f17Ea3c15C185404B5
 - Bloxchain allowed payout: https://sepolia.etherscan.io/tx/0xcea48a5de4b0c95de798567c3ed3818dfd9bc053608f6687cb326f75b0911b11
 - Bloxchain refused payout: https://sepolia.etherscan.io/tx/0xfed15c4f48388a8a6267eb8c6910854e87894d1bc130fdd7a9814ee723905af5

@@ -11,7 +11,7 @@ const TZ = "Europe/Madrid";
 const fmtTime = (iso: string, withDay = false) =>
   new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", ...(withDay ? { weekday: "short" } : {}), timeZone: TZ }).format(new Date(iso));
 
-function links(network: string, ensOperator?: string) {
+function links(network: string) {
   const hs = `https://hashscan.io/${network}`;
   return {
     topic: (id: string) => `${hs}/topic/${id}`,
@@ -20,10 +20,9 @@ function links(network: string, ensOperator?: string) {
     tx: (id: string) => `${hs}/transaction/${id.replace(/\?scheduled$/, "")}`,
     schedule: (id: string) => `${hs}/schedule/${id}`,
     contract: (id: string) => `${hs}/contract/${id}`,
-    // ENS's own Sepolia web apps don't list names on the current ENSv2 contracts yet, so link to evidence that works:
-    // an agent name opens its live ENS read (through the ENSv2 Universal Resolver); the parent opens the ENS operator's
-    // Sepolia transactions (every register, unregister and record write).
-    ens: (name: string) => (name.split(".").length > 2 ? `/api/agents/${name.split(".")[0]}` : `https://sepolia.etherscan.io/address/${ensOperator ?? ""}`),
+    // ENS's own Sepolia web apps don't list names on the current ENSv2 contracts yet: /ens/<name> reads them live
+    // from the contracts, with every registry and resolver linked on Etherscan.
+    ens: (name: string) => `/ens/${name}`,
     eth: (addr: string) => `https://sepolia.etherscan.io/address/${addr}`,
     etx: (hash: string) => `https://sepolia.etherscan.io/tx/${hash}`,
   };
@@ -170,7 +169,7 @@ export function Dashboard() {
       </main>
     );
 
-  const L = links(view.config.network, view.config.ensOperator);
+  const L = links(view.config.network);
   const t = view.totals;
 
   return (
@@ -348,7 +347,7 @@ function Header({ view, L }: { view?: View; L?: Links }) {
             <a className="badge" href={L.topic(view.config.topicId)} target="_blank" rel="noreferrer">HCS log {view.config.topicId}</a>
             <a className="badge" href={L.token(view.config.tokenId)} target="_blank" rel="noreferrer">FLEX {view.config.tokenId}</a>
             {view.config.escrowContract && <a className="badge" href={L.contract(view.config.escrowContract)} target="_blank" rel="noreferrer" title="Smart contract that holds bonds and payments and decides payouts">Escrow contract {view.config.escrowContract}</a>}
-            {view.config.ensParent && <a className="badge" href={L.ens(view.config.ensParent)} target="_blank" rel="noreferrer" title="ENS operator on Sepolia: every name registration, removal and record write">ENS {view.config.ensParent}</a>}
+            {view.config.ensParent && <a className="badge" href={L.ens(view.config.ensParent)} target="_blank" rel="noreferrer" title="Live ENS read from the ENSv2 contracts on Sepolia">ENS {view.config.ensParent}</a>}
             <a className="badge" href="https://github.com/Amentinho/flexgrid/issues/new?template=feedback.yml" target="_blank" rel="noreferrer" title="Tried it? Tell us what worked and what didn't (public GitHub issue form)">Give feedback</a>
           </>
         )}
