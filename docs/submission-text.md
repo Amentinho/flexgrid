@@ -31,7 +31,7 @@ FLEXGRID is a market run by AI agents:
 
 ## How it's made
 
-- **Stack:** Next.js and TypeScript with `@hiero-ledger/sdk`, the Hedera Agent Kit (custom `EscrowContractAllowancePolicy` + `HcsAuditTrailHook`), and a Solidity escrow contract.
+- **Stack:** Next.js and TypeScript with `@hiero-ledger/sdk`, the Hedera Agent Kit (our own `EscrowContractAllowancePolicy` plus the kit's `HcsAuditTrailHook`), and a Solidity escrow contract.
 - **The contract:** it moves FLEX (an HTS token) through the HTS system contract with allowances. It was unit-tested as EVM bytecode against a mock of the system contract, then deployed through the JSON-RPC relay.
 - **Two Hedera details we hit:**
   - the SDK's fee-cap overflow (it can't set a cap above about 21 HBAR, so `ContractCreateFlow` couldn't deploy the contract);
