@@ -47,12 +47,16 @@ export function Dashboard() {
   const [token, setToken] = useState("");
   const [needToken, setNeedToken] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  // Set when the server runs a newer build than this page: reload as soon as nothing is in flight.
+  const [stale, setStale] = useState(false);
   const [events, setEvents] = useState<string[]>([]);
   const logRef = useRef<HTMLPreElement>(null);
 
   const refresh = useCallback(async () => {
     try {
       const res = await fetch("/api/state", { cache: "no-store" });
+      const build = res.headers.get("x-build-id");
+      if (build && process.env.NEXT_PUBLIC_BUILD_ID && build !== process.env.NEXT_PUBLIC_BUILD_ID) setStale(true);
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? res.statusText);
       setView(body);
@@ -68,6 +72,10 @@ export function Dashboard() {
     const id = setInterval(refresh, 10_000);
     return () => clearInterval(id);
   }, [refresh]);
+
+  useEffect(() => {
+    if (stale && !running && !busy) window.location.reload();
+  }, [stale, running, busy]);
 
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });

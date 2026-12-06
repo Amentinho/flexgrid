@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const view = await loadDashboard();
-    return Response.json(view, { headers: { "Cache-Control": "no-store" } });
+    return Response.json(view, { headers: { "Cache-Control": "no-store", "x-build-id": process.env.NEXT_PUBLIC_BUILD_ID ?? "" } });
   } catch (e) {
     return Response.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });
   }
