@@ -1,6 +1,6 @@
 import { createPublicClient, http, type PublicClient } from "viem";
 import { sepolia } from "viem/chains";
-import { readFleet, type FleetEntry } from "../ens/chain";
+import { evmAddressOf, readFleet, type FleetEntry } from "../ens/chain";
 import { readTopicEvents } from "../hcs/mirror";
 import { mirrorBaseUrl } from "../hedera/config";
 import { flexBalance } from "../hedera/balances";
@@ -28,6 +28,8 @@ export interface PublicConfig {
   escrow: string;
   /** The FlexEscrow smart contract (0.0.x) when rounds settle through it. */
   escrowContract?: string;
+  /** Sepolia address that owns flexgrid.eth and sends every ENS write (public; derived, never the key). */
+  ensOperator?: string;
   vault?: string;
   ensParent?: string;
   sepoliaRpc?: string;
@@ -59,6 +61,13 @@ export function publicConfig(env: NodeJS.ProcessEnv = process.env): PublicConfig
     grid: need("GRID_ACCOUNT_ID"),
     escrow: need("ESCROW_ACCOUNT_ID"),
     escrowContract: env.ESCROW_CONTRACT_ID || undefined,
+    ensOperator: (() => {
+      try {
+        return env.ENS_OWNER_KEY ? evmAddressOf(env.ENS_OWNER_KEY) : undefined;
+      } catch {
+        return undefined;
+      }
+    })(),
     vault: env.VAULT_ACCOUNT_ID || undefined,
     ensParent: env.ENS_DISABLED === "1" ? undefined : env.ENS_PARENT_NAME || undefined,
     sepoliaRpc: env.SEPOLIA_RPC_URL || undefined,
@@ -201,10 +210,10 @@ export async function loadDashboard(cfg = publicConfig(), now = new Date()): Pro
   }
 
   const governed = cfg.bloxAccount ? await loadGoverned(ensClient(cfg.sepoliaRpc), cfg.bloxAccount, fleet, state, log).catch(() => null) : null;
-  const { adminEnabled, publicDemo, network, topicId, tokenId, grid: gridAcct, escrow, escrowContract, vault, ensParent } = cfg;
+  const { adminEnabled, publicDemo, network, topicId, tokenId, grid: gridAcct, escrow, escrowContract, ensOperator, vault, ensParent } = cfg;
   return {
     generatedAt: now.toISOString(),
-    config: { adminEnabled, publicDemo, network, topicId, tokenId, grid: gridAcct, escrow, escrowContract, vault, ensParent },
+    config: { adminEnabled, publicDemo, network, topicId, tokenId, grid: gridAcct, escrow, escrowContract, ensOperator, vault, ensParent },
     ens: { parent: cfg.ensParent, reachable: fleet !== null, fleet: (fleet ?? []).map((f) => f.label) },
     grid: gridView,
     agents,
