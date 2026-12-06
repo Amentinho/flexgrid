@@ -7,6 +7,8 @@ When the Spanish grid is at its most expensive hour, some electricity use can wa
 - **ENS (Sepolia, ENSv2):** [`flexgrid.eth`](https://sepolia.app.ens.domains/flexgrid.eth) with one subname per agent
 - **Bloxchain governed account (Sepolia):** [`0x202dbA086191EB7e91D422f17Ea3c15C185404B5`](https://sepolia.etherscan.io/address/0x202dbA086191EB7e91D422f17Ea3c15C185404B5): rewards only to allowlisted agents, released by a human signature
 
+**Why now.** The EU needs 50% more flexibility by 2030, yet more than 70% of EU households have no dynamic-price contract, so their flexibility never reaches the grid ([ACER](https://www.acer.europa.eu/monitoring/MMR/barriers-demand-response-2025)). Price-responsive heat pumps alone could cut EU peak demand by about 3% by 2030, and up to half of EVs could charge smartly ([Ember](https://ember-energy.org/latest-insights/batteries-and-demand-flexibility-are-ready-to-scale-across-the-eu/)). Business model, Lean Canvas, go-to-market and network-impact model: [`docs/business-model.md`](docs/business-model.md). Tried the demo? [Give feedback](https://github.com/Amentinho/flexgrid/issues/new?template=feedback.yml).
+
 > **Simulated vs real.** Grid prices, demand, CO2 and weather are **live public data** (Red Eléctrica de España, Open-Meteo), with labelled recorded fallbacks. The **meter readings are SIMULATED**: a simulator models each device minute by minute. Its randomness comes from Hedera's on-chain random number generator (a PRNG transaction, drawn after the bids are locked, so nobody can bid knowing it), and visitors can tick "owner events" (the EV owner leaves early, a long shower) that hit the device during delivery. Every token transfer, HCS message and ENS record is real, on public testnets. FLEX is a test token with no real value; the app treats it as notionally worth €1.
 
 ---
@@ -116,13 +118,22 @@ Builder feedback for Bloxchain is in [`FEEDBACK.md`](FEEDBACK.md). Where the SDK
 
 One Next.js (App Router, TypeScript) app holds the UI, the API routes and the agents. Agents are separate modules with their own keys, mandates and private costs; they only see the public need and outcomes. Code map: `src/lib/agents` (grid planning, bidding, guardrails, Agent Kit bond), `src/lib/market` (round, auction, verification, state from HCS, readmit), `src/lib/sim` (simulated devices and meter), `src/lib/hedera` (HTS, escrow, vault, schedules), `src/lib/hcs` (events, logger, mirror reader), `src/lib/ens` (ENSv2 contracts, records, prune/readmit), `src/lib/blox` (Bloxchain governed account: setup, reward requests, approvals, allowlist), `src/lib/data` (REE, weather, GB option), `src/app` (dashboard and API). The full design and checklist are in [`SPEC.md`](SPEC.md).
 
+## Key design decisions
+
+- **The contract decides the money, the meter decides the reading.** FlexEscrow fixes the 90% rule and where funds can go, so the trusted part shrinks to the meter reading, and that part is stated openly.
+- **Agents never hold a free hand on money.** An agent can only grant an allowance to the escrow contract, up to its owner's bond limit (Agent Kit policy). The contract pulls exactly that amount.
+- **Guardrails in code, not in the prompt.** Claude proposes a bid; code clamps every number to physics, mandate and budget, and logs each clamp.
+- **HCS as the database.** Every state the dashboard shows is rebuilt from the public log, so anyone can recompute it.
+- **Randomness nobody controls.** The simulated meter is seeded by a Hedera PRNG draw made after bids are locked.
+- **Identity with consequences.** Reputation is an ENS name the market can take away and give back, readable by any other market.
+
 ## Why it matters, and what's next
 
 **The gap.** Households and small businesses own a lot of flexible demand (EVs, heat pumps, water heaters, workshop machines), but each one is too small to trade on a flexibility market, and nobody can check whether a promised reduction really happened. FLEXGRID gives each device an agent that bids on its owner's behalf within hard limits, pays only for verified delivery, and keeps a public record that decides who is trusted next time.
 
 **Business model (proposal).** The market operator (for example an energy retailer or an independent aggregator) takes a fee on each verified, settled kWh. Device owners earn from flexibility they already have. The grid side pays only for delivered reductions, with bonds covering failures.
 
-**Why Hedera.** Each round is many small, cheap, ordered events: on the live testnet log, a completed round averages about 22 HCS messages and 9 FLEX transfers. Every device is its own Hedera account. Scheduled transactions turn human approval into an on-chain step, and the Agent Kit's policies keep agents' money moves inside their mandate.
+**Why Hedera.** Each round is many small, cheap, ordered events with fixed USD fees. Measured on testnet, a round with four bidders and two winners makes 21 HCS messages and 7 other transactions (Agent Kit allowances, contract open and settle, a PRNG draw), and the contract makes 6 HTS token transfers. Every device is its own Hedera account. At 100,000 devices that is about 1.3 million transactions a day (model and assumptions in [`docs/business-model.md`](docs/business-model.md#network-impact-model)). The escrow contract enforces the payout rule, the Agent Kit's policies keep agents' money moves inside their mandate, and the HCS log is the market's only database.
 
 **Roadmap.**
 1. Replace the simulated meter with real smart-meter data (in Spain, for example, the Datadis platform) and attested device telemetry.
@@ -157,6 +168,8 @@ npm run dev                  # dashboard on http://localhost:3000
 Set `GRID_REGION=GB` to run on Great Britain data instead (carbon intensity and Elexon, London weather).
 
 **Deploying (Vercel):** `npx vercel link`, then `npm run vercel:env` copies the needed variables from `.env` to the project (keys as Sensitive, values never printed), then `npx vercel --prod`. Set `ADMIN_TOKEN` so only you can run rounds; without it the public site is read-only. Or set `PUBLIC_DEMO=on` to let anyone run rounds and guard tests, limited by `PUBLIC_ROUND_COOLDOWN_S`, `PUBLIC_ROUNDS_PER_DAY` and `PUBLIC_GUARD_COOLDOWN_S` (counted from the HCS log, no database). Put the URL in `PUBLIC_URL` and re-run `npm run ens:setup` to publish it as `agent-endpoint[web]` on `flexgrid.eth`.
+
+**Go-to-market.** Pilot with a Spanish retailer or aggregator that already sells dynamic tariffs, starting with EV chargers and water heaters. Then embed the agent in charger and heat-pump apps, and use the pilot's verified-delivery record to bid into local grid-operator flexibility tenders. Feedback cycles and the Lean Canvas are in [`docs/business-model.md`](docs/business-model.md); external feedback is logged in [`docs/validation.md`](docs/validation.md).
 
 ## Limitations
 

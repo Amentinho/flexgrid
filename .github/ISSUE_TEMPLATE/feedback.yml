@@ -1,0 +1,42 @@
+name: Feedback on the live demo
+description: Tried FLEXGRID? Tell us what worked and what didn't.
+title: "Feedback: "
+labels: [feedback]
+body:
+  - type: dropdown
+    id: role
+    attributes:
+      label: Which best describes you?
+      options:
+        - Owner of an EV, heat pump or other flexible device
+        - Works in energy (retailer, aggregator, grid operator, consultant)
+        - Developer / Web3 builder
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: ran
+    attributes:
+      label: Did you run a round on the live demo?
+      options: ["Yes", "No, I only looked around"]
+    validations:
+      required: true
+  - type: dropdown
+    id: clarity
+    attributes:
+      label: How clear was what happened in the round? (1 = lost, 5 = fully clear)
+      options: ["1", "2", "3", "4", "5"]
+    validations:
+      required: true
+  - type: textarea
+    id: would-use
+    attributes:
+      label: Would you let an agent sell your device's flexibility like this? What would you need first (payout, limits, control)?
+  - type: textarea
+    id: confusing
+    attributes:
+      label: What was confusing, broken or missing?
+  - type: textarea
+    id: other
+    attributes:
+      label: Anything else

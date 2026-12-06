@@ -227,8 +227,8 @@ Docs vs SDK differences found while building it are in `docs/research/findings.m
 **(f) Ship**
 - [x] Deploy (Vercel), read-only public mode, admin token for writes
 - [x] README: setup, architecture, decision logic, AI usage, demo script, Hedera vs Sepolia split, business model, go-to-market, roadmap, network-impact estimate
-- [ ] Validation: a few external testers on the live link; feedback recorded in `docs/validation.md`
-- [ ] Run the Hedera `validate-submission` skill and fix the top gaps
+- [ ] Validation: a few external testers on the live link; feedback recorded in `docs/validation.md` (form and log ready; no testers yet)
+- [x] Run the Hedera `validate-submission` skill and fix the top gaps (`docs/hedera-scorecard.md`: business model and Lean Canvas, network-impact model, design decisions, GTM, CI, feedback form)
 **(g) Phase 2 (optional): Bloxchain governed payout on Sepolia**
 - [x] Governed account minted from the official factory; reward function, roles and allowlist configured (`npm run blox:setup`, smoke: allowed payout paid, non-allowlisted payout reverted)
 - [x] Rounds request a reward per verified agent; prune/readmit keep the allowlist equal to the ENS fleet; `reward` HCS events

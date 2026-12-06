@@ -16,7 +16,7 @@ What each prize asks for, and where the project stands. ✅ done · ⏳ to do be
 | Bonus: on-chain agent identity | ✅ | Hedera account per agent; same key owns its ENS name |
 | Bonus: x402 | ✗ | Not used |
 
-The Hedera validator skill (`hedera-dev/hedera-skills`, hackathon-helper/validate-submission) scores innovation, feasibility, execution, integration, validation, success and pitch. Integration is the strongest point (HTS, HCS, smart contract calling the HTS system contract, PRNG, Schedule Service, Agent Kit with policies and hooks, mirror node, JSON-RPC relay). Feasibility and success are covered by the README's business model, Hedera usage figures and roadmap. There is no external user validation: say so plainly if asked.
+The Hedera validator skill (`hedera-dev/hedera-skills`, hackathon-helper/validate-submission) scores innovation, feasibility, execution, integration, validation, success and pitch. Integration is the strongest point (HTS, HCS, smart contract calling the HTS system contract, PRNG, Schedule Service, Agent Kit with policies and hooks, mirror node, JSON-RPC relay). Feasibility and success are covered by the README's business model, Hedera usage figures and roadmap. Self-review with that skill: [`hedera-scorecard.md`](hedera-scorecard.md) (about 65%). The biggest remaining gap is external validation: get a few testers to use the [feedback form](https://github.com/Amentinho/flexgrid/issues/new?template=feedback.yml) and record them in [`validation.md`](validation.md).
 
 ## ENS — "Best Integration of AI Agents with ENSv2"
 

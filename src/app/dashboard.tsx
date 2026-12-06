@@ -346,6 +346,7 @@ function Header({ view, L }: { view?: View; L?: Links }) {
             <a className="badge" href={L.token(view.config.tokenId)} target="_blank" rel="noreferrer">FLEX {view.config.tokenId}</a>
             {view.config.escrowContract && <a className="badge" href={L.contract(view.config.escrowContract)} target="_blank" rel="noreferrer" title="Smart contract that holds bonds and payments and decides payouts">Escrow contract {view.config.escrowContract}</a>}
             {view.config.ensParent && <a className="badge" href={L.ens(view.config.ensParent)} target="_blank" rel="noreferrer">ENS {view.config.ensParent}</a>}
+            <a className="badge" href="https://github.com/Amentinho/flexgrid/issues/new?template=feedback.yml" target="_blank" rel="noreferrer" title="Tried it? Tell us what worked and what didn't (public GitHub issue form)">Give feedback</a>
           </>
         )}
       </div>
