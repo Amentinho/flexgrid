@@ -25,3 +25,5 @@ data/local/
 # next / ts generated
 next-env.d.ts
 *.tsbuildinfo
+stellar/target/
+stellar/**/test_snapshots/

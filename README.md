@@ -98,6 +98,10 @@ The dashboard's "Try to pay …" button does the same for a pruned agent: the co
 
 Builder feedback for Bloxchain is in [`FEEDBACK.md`](FEEDBACK.md). Where the SDK differed from the docs is noted in [`docs/research/findings.md`](docs/research/findings.md).
 
+## Stellar: pay-per-kWh escrow
+
+[`stellar/`](stellar/) holds a Soroban version of the escrow, deployed on Stellar testnet: the operator deposits a token, a verifier authorises the kWh each winner saved (SIMULATED), and the contract pays `kWh x price` and returns the rest. It is separate from the web app, which settles on Hedera. Details and transactions: [`stellar/README.md`](stellar/README.md).
+
 ## Architecture
 
 ```
@@ -186,6 +190,7 @@ This project was built with **Claude Code** (Anthropic, model Claude Opus 5.5) a
 
 - **What the owner did:** wrote the brief ([`docs/prompts/01-kickoff.md`](docs/prompts/01-kickoff.md)), chose the product direction (Spain and euros, the four devices, readmit), set the security rules (no secrets in git, docs-first, simulator labelled), created and funded the testnet and Sepolia wallets, ran the commands, and reviewed each slice in the browser.
 - **What Claude Code did:** read the Hedera docs (through the `hedera-docs` MCP server), the ENS docs and the ENSv2 deployment files, the Bloxchain docs and SDK source, and recorded what it found and where the docs differed from what was deployed ([`docs/research/`](docs/research/)); wrote [`SPEC.md`](SPEC.md) and kept it current; wrote the code, the Solidity escrow contract and the tests; ran testnet and Sepolia transactions with the project keys from `.env` (the owner's personal wallet key never left their wallet; it is only the Bloxchain recovery address); debugged against live chains.
+- **Stellar escrow:** Claude Code (Anthropic, model Claude Sonnet 5.6) wrote the Soroban contract, its tests and the testnet script, and ran the testnet deployment with throwaway keys, from the owner's description and after the owner approved the plan.
 - **AI at runtime:** load agents can decide bids with Claude (`claude-opus-5-5` by default, `LLM_MODEL` to change), using structured output. Guardrails in code re-check every number, and a deterministic fallback takes over without a key or on any error. Each bid on HCS says which one decided.
 - **Prompts and planning notes** are in [`docs/`](docs/).
 
