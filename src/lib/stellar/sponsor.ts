@@ -4,7 +4,8 @@
  * only create the known smart-account code, with passkey signers, no policies, and no use of the sponsor's own
  * authority.
  */
-import { BASE_FEE, Keypair, Operation, StrKey, TransactionBuilder, hash, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { BASE_FEE, Keypair, Operation, TransactionBuilder, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { contractAddress } from "./address";
 import { submit } from "./chain";
 import { ACCOUNT_WASM_HASH, PASSPHRASE, WEBAUTHN_VERIFIER } from "./config";
 
@@ -41,14 +42,8 @@ export function checkDeployment(payload: unknown, expect = { wasmHash: ACCOUNT_W
     if (inv.function.type !== "sorobanAuthorizedFunctionTypeCreateContractV2HostFn" || inv.subInvocations.length) throw bad("auth covers more than the creation");
   }
 
-  const preimage = xdr.HashIdPreimage.envelopeTypeContractId(
-    new xdr.HashIdPreimageContractId({ networkId: networkId(), contractIdPreimage: create.contractIdPreimage }),
-  );
-  return { func, auth, contractId: contractAddress(preimage) };
+  return { func, auth, contractId: contractAddress(create.contractIdPreimage) };
 }
-
-const networkId = () => hash(Buffer.from(PASSPHRASE));
-const contractAddress = (preimage: xdr.HashIdPreimage) => StrKey.encodeContract(hash(Buffer.from(preimage.toXdr())));
 
 export async function sponsorDeployment(s: rpc.Server, sponsorKey: string, d: Deployment): Promise<string> {
   const sponsor = Keypair.fromSecret(sponsorKey);

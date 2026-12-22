@@ -9,7 +9,8 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { parse } from "dotenv";
 
-const SKIP = new Set(["BOOTSTRAP_HBAR_PER_ACCOUNT", "NODE_ENV"]);
+// The Stellar fleet and test-token keys are only used by setup on this machine, so they are not uploaded.
+const SKIP = new Set(["BOOTSTRAP_HBAR_PER_ACCOUNT", "NODE_ENV", "STELLAR_ISSUER_KEY", ...["EV", "HEATPUMP", "BOILER", "WORKSHOP"].map((a) => `STELLAR_AGENT_${a}_KEY`)]);
 const isSecret = (name: string) => /(_KEY|_TOKEN|SECRET)$|KEYS_JSON|RPC_URL/.test(name);
 
 const env = parse(readFileSync(".env"));
