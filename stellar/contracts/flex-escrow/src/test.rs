@@ -2,6 +2,7 @@ extern crate std;
 
 use super::*;
 use soroban_sdk::{
+    symbol_short,
     testutils::{Address as _, IssuerFlags, Ledger as _, MockAuth, MockAuthInvoke},
     token::{StellarAssetClient, TokenClient},
     vec, IntoVal,
@@ -311,4 +312,37 @@ fn operator_and_verifier_must_differ() {
     let env = Env::default();
     let a = Address::generate(&env);
     env.register(FlexEscrow, (a.clone(), a));
+}
+
+#[test]
+fn a_home_link_is_written_once_and_only_by_the_operator() {
+    let s = setup();
+    assert_eq!(s.c.home_device(&s.ev), None);
+    s.c.register_home(&s.ev, &symbol_short!("ev"));
+    assert_eq!(
+        s.c.try_register_home(&s.ev, &symbol_short!("boiler")),
+        Err(Ok(Error::HomeExists))
+    );
+    assert_eq!(s.c.home_device(&s.ev), Some(symbol_short!("ev")));
+    s.env.set_auths(&[]);
+    assert!(s
+        .c
+        .try_register_home(&s.boiler, &symbol_short!("boiler"))
+        .is_err());
+    assert_eq!(s.c.home_device(&s.boiler), None);
+}
+
+#[test]
+fn history_and_recent_rounds_are_read_from_storage() {
+    let s = setup();
+    for id in 1..=(MAX_INDEX as u64 + 2) {
+        s.c.open(&id, &s.token.address, &1_000, &DEADLINE);
+        s.c.record_winner(&id, &s.ev, &1_000, &1);
+    }
+    let history = s.c.history(&s.ev);
+    assert_eq!(history.len(), MAX_INDEX);
+    assert_eq!(history.first(), Some(3));
+    assert_eq!(history.last(), Some(MAX_INDEX as u64 + 2));
+    assert_eq!(s.c.recent_rounds(), history);
+    assert_eq!(s.c.history(&s.boiler).len(), 0);
 }

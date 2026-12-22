@@ -7,20 +7,26 @@
 //!
 //! Units: energy in watt-hours, money in the token's smallest units.
 //!
+//! Device links and round indexes are kept in contract storage, so they can be read
+//! long after RPC nodes have dropped the events.
+//!
 //! What each key can do:
 //! - operator: fund a round, record winners, take the deposit back after the deadline
-//!   if the verifier never settled.
+//!   if the verifier never settled, and link a household wallet to a demo device
+//!   (once: a link can never be changed).
 //! - verifier: report the saved energy, once, up to the deadline. It cannot choose
 //!   where money goes, and nobody is paid for more than they committed.
 #![no_std]
 
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, token,
-    Address, Env, Vec,
+    Address, Env, Symbol, Vec,
 };
 
 /// Keeps one settlement within a transaction's resource limits.
 pub const MAX_WINNERS: u32 = 10;
+/// Round ids kept per winner and for the contract as a whole (oldest dropped first).
+pub const MAX_INDEX: u32 = 30;
 
 const DAY_LEDGERS: u32 = 17_280;
 const TTL_THRESHOLD: u32 = 30 * DAY_LEDGERS;
@@ -45,6 +51,7 @@ pub enum Error {
     DeadlineNotReached = 13,
     NothingToClaim = 14,
     Overflow = 15,
+    HomeExists = 16,
 }
 
 #[contracttype]
@@ -90,6 +97,12 @@ enum Key {
     Operator,
     Verifier,
     Round(u64),
+    /// The demo device a household wallet owns. Written once.
+    Home(Address),
+    /// Rounds in which an account was recorded as a winner.
+    History(Address),
+    /// Rounds opened on this contract.
+    Recent,
 }
 
 #[contractevent]
@@ -145,6 +158,29 @@ pub struct Claimed {
     #[topic]
     pub account: Address,
     pub amount: i128,
+}
+
+fn keep(env: &Env, key: &Key) {
+    env.storage()
+        .persistent()
+        .extend_ttl(key, TTL_THRESHOLD, TTL_EXTEND);
+}
+
+fn index(env: &Env, key: &Key) -> Vec<u64> {
+    env.storage()
+        .persistent()
+        .get(key)
+        .unwrap_or_else(|| Vec::new(env))
+}
+
+fn append(env: &Env, key: Key, id: u64) {
+    let mut ids = index(env, &key);
+    if ids.len() >= MAX_INDEX {
+        ids.pop_front();
+    }
+    ids.push_back(id);
+    env.storage().persistent().set(&key, &ids);
+    keep(env, &key);
 }
 
 /// `price_per_kwh * wh / 1000`, rounded down.
@@ -232,6 +268,7 @@ impl FlexEscrow {
             unreturned: 0,
         };
         save(&env, id, &round);
+        append(&env, Key::Recent, id);
         token::TokenClient::new(&env, &token).transfer(
             &operator,
             env.current_contract_address(),
@@ -293,6 +330,7 @@ impl FlexEscrow {
             unpaid: 0,
         });
         save(&env, id, &round);
+        append(&env, Key::History(winner.clone()), id);
         WinnerRecorded {
             round: id,
             winner,
@@ -416,6 +454,33 @@ impl FlexEscrow {
         }
         .publish(&env);
         Ok(amount)
+    }
+
+    /// Operator: link a household wallet to its demo device. A link is permanent, so
+    /// nobody can move a household's device afterwards, the operator included.
+    pub fn register_home(env: Env, home: Address, device: Symbol) -> Result<(), Error> {
+        address(&env, Key::Operator).require_auth();
+        let key = Key::Home(home);
+        if env.storage().persistent().has(&key) {
+            return Err(Error::HomeExists);
+        }
+        env.storage().persistent().set(&key, &device);
+        keep(&env, &key);
+        Ok(())
+    }
+
+    pub fn home_device(env: Env, home: Address) -> Option<Symbol> {
+        env.storage().persistent().get(&Key::Home(home))
+    }
+
+    /// The latest rounds in which `account` was recorded, oldest first.
+    pub fn history(env: Env, account: Address) -> Vec<u64> {
+        index(&env, &Key::History(account))
+    }
+
+    /// The latest rounds opened on this contract, oldest first.
+    pub fn recent_rounds(env: Env) -> Vec<u64> {
+        index(&env, &Key::Recent)
     }
 
     pub fn get_round(env: Env, id: u64) -> Result<Round, Error> {

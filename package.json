@@ -21,7 +21,10 @@
     "vercel:env": "tsx scripts/vercel-env.ts",
     "blox:setup": "tsx scripts/blox-setup.ts",
     "contract:build": "tsx scripts/contract-build.ts",
-    "escrow:setup": "tsx scripts/escrow-contract-setup.ts"
+    "escrow:setup": "tsx scripts/escrow-contract-setup.ts",
+    "stellar:setup": "tsx scripts/stellar-setup.ts",
+    "stellar:round": "tsx scripts/stellar-round.ts",
+    "stellar:replay-data": "tsx scripts/stellar-replay-data.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
@@ -29,9 +32,11 @@
     "@bloxchain/sdk": "2.0.2",
     "@hashgraph/hedera-agent-kit": "^4.2.0",
     "@hiero-ledger/sdk": "^2.91.0",
+    "@stellar/stellar-sdk": "^17.5.0",
     "next": "^16.5.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "smart-account-kit": "^0.11.1",
     "viem": "^2.58.10",
     "zod": "^4.6.7"
   },

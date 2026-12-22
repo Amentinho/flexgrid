@@ -241,9 +241,11 @@ Docs vs SDK differences found while building it are in `docs/research/findings.m
 
 ## 12. Stellar escrow (Soroban, testnet)
 
-A separate, pay-per-kWh escrow in [`stellar/`](stellar/); the app's settlement (Hedera) is unchanged. The operator deposits EURC or a test token per round and records winners (price per kWh, committed Wh); a verifier authorises the saved Wh; the contract pays `price x min(saved, committed)` and returns the rest. No bond and no 90% threshold. Refund to the operator after the deadline if nothing was settled; failed payments stay claimable. Meter figures are SIMULATED.
+A separate, pay-per-kWh escrow in [`stellar/`](stellar/), used by the `/stellar` screens; the Hedera settlement is unchanged. The operator deposits EURC or a test token per round and records winners (price per kWh, committed Wh); a verifier authorises the saved Wh; the contract pays `price x min(saved, committed)` and returns the rest. No bond and no 90% threshold. Refund to the operator after the deadline if nothing was settled; failed payments stay claimable. Meter figures are SIMULATED.
 
 - [x] Contract and unit tests (`cargo test` in `stellar/`)
 - [x] Deployed on testnet; one round run with a test token
 - [ ] A round in Circle's testnet EURC (needs a faucet request)
-- [ ] Connect the market app to the contract
+- [x] `/stellar`: agents and auction record winners, the verifier settles
+- [x] `/stellar/home`: passkey smart account, one demo device per wallet (write-once link), payout history from contract storage
+- [x] `/stellar/replay`: a real Spanish peak day from Red Eléctrica (real grid data, simulated meters)

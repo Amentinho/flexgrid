@@ -3,8 +3,53 @@
 A Soroban contract that pays for demand flexibility per kWh. The operator deposits EURC or a test token, records the
 winners, a verifier authorises the energy each one saved, and the contract pays `kWh x price` and returns the rest.
 
-The energy figures are **simulated**: no real meter is read. The web app in this repo still settles on Hedera and is
-not connected to this contract.
+The energy figures are **simulated**: no real meter is read. The `/stellar` screens of the web app use this contract;
+the rest of the app settles on Hedera and is unchanged.
+
+## Web app
+
+| Screen | What it does |
+|---|---|
+| `/stellar` | Runs a round: grid need, agent bids, auction, winners recorded in the contract, simulated meter, verifier settles |
+| `/stellar/replay` | Replays one real Spanish peak day, morning and evening: **real grid data, simulated meters** |
+| `/stellar/home` | A phone screen: create a passkey wallet, get your own demo device, see the balance and payouts |
+
+The code is in `src/lib/stellar/`, `src/app/stellar/`, `src/app/api/stellar/` and `tests/stellar/`. Grid planning, the
+auction and the device models are shared with the Hedera market.
+
+- **Each household has its own demo device.** The link is written to contract storage once, by the request that creates
+  the wallet, and nobody can change it, the operator included. One visitor cannot take over another's device.
+- **History does not depend on events.** Device links, each winner's last 30 round ids and the rounds themselves are
+  contract storage (entries are kept alive for 90 days from their last write; after that they are archived and can be
+  restored). RPC nodes drop events after about a week.
+- **Wallet:** an OpenZeppelin smart account made with [Smart Account Kit](https://github.com/stellar/smart-account-kit),
+  which is **unaudited**. The server pays its creation fee and accepts only that account code with one passkey.
+  "I already have a wallet" derives the address from the passkey id; it is not a login, since balances are public.
+  The screen only shows money; it does not send it.
+- **Limits:** at most 3 EURC per round, 120 s between rounds and 30 rounds a day for visitors. The admin token
+  (`ADMIN_TOKEN`) is not limited.
+- **One server holds the operator and verifier keys** in this demo: separate roles, not separate parties.
+
+### The replay
+
+`data/fixtures/stellar-replay-day.json` holds one real day of the Spanish peninsular grid from Red Eléctrica's
+[REData API](https://www.ree.es/en/datos/apidata): spot price, demand and CO2. It keeps times of day, no date.
+`npm run stellar:replay-data -- <yyyy-mm-dd>` records another day. Devices, meters and the outdoor temperature are
+simulated or assumed. Replayed rounds are marked in their on-chain id, so they are labelled wherever they are listed.
+
+### Set it up
+
+Needs Node 22.12 or later.
+
+```bash
+npm run stellar:setup     # keys into .env, funds them, deploys the contract (testnet EURC)
+npm run stellar:round     # optional: one round from the command line
+npm run vercel:env        # copies .env to the Vercel project, then redeploy
+```
+
+Send testnet EURC to the operator address the setup prints, from [faucet.circle.com](https://faucet.circle.com)
+(Stellar testnet). `npm run stellar:setup -- --test-token` uses a self-issued TEUR token instead. A passkey belongs to
+one web address, so create wallets on the address you will demo from.
 
 ## Calls
 
@@ -15,6 +60,8 @@ not connected to this contract.
 | `settle(id, [(winner, saved_wh), ...])` | verifier | Pays each winner and returns the remainder, once, up to the deadline |
 | `refund(id)` | operator | Returns the deposit if no settlement arrived by the deadline |
 | `claim(id, account)` | anyone | Retries a payment that failed; it can only go to the account it is owed to |
+| `register_home(wallet, device)` | operator | Links a household wallet to a demo device, once |
+| `home_device`, `history`, `recent_rounds`, `get_round` | read only | What the screens show |
 
 Energy is in watt-hours and money in the token's smallest units. A payment is
 `price_per_kwh * min(saved_wh, committed_wh) / 1000`, rounded down. A round holds at most 10 winners.
@@ -31,7 +78,13 @@ Energy is in watt-hours and money in the token's smallest units. A payment is
 
 This differs from the Hedera `FlexEscrow` (`../contracts/`): there is no bond and no 90% threshold.
 
-## Testnet deployment
+## Testnet deployments
+
+Current version (with device links and history), paying in testnet EURC:
+[`CDVQBJZRPNC4F3HNY43URBZFLEDFISZ4UI7E447SWIFKRTZG7GHPH2FR`](https://lab.stellar.org/r/testnet/contract/CDVQBJZRPNC4F3HNY43URBZFLEDFISZ4UI7E447SWIFKRTZG7GHPH2FR).
+Live and replayed rounds have settled on it in EURC.
+
+The first version, without device links or history, and the round run on it:
 
 | What | Value |
 |---|---|
