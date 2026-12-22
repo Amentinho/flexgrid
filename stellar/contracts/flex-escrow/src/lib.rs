@@ -1,9 +1,13 @@
 //! FlexEscrow: pay-per-kWh escrow for demand flexibility.
 //!
 //! For each round the operator deposits a token (EURC or a test token) and names the
-//! winners with their price per kWh and committed energy. A separate verifier reports
-//! the energy each winner saved (from a SIMULATED meter in this project), and the
-//! contract pays `kWh x price` and returns the rest to the operator.
+//! winners with their price per kWh and committed energy. Each winner's meter signs
+//! what the device would normally have used and what it did use. A separate verifier
+//! submits those readings; the contract checks every signature, pays `kWh x price` for
+//! the difference and returns the rest to the operator.
+//!
+//! The meters in this project are SIMULATED, and the demo server holds their keys. The
+//! signature shows which registered key signed a reading, not that the reading is true.
 //!
 //! Units: energy in watt-hours, money in the token's smallest units.
 //!
@@ -13,15 +17,16 @@
 //! - both are padded to their full size when first written, so later writes never grow them.
 //!
 //! What each key can do:
-//! - operator: register an account's device (once, never changed), open a round, and
-//!   take the deposit back after the deadline if the verifier never settled.
-//! - verifier: report the saved energy, once, up to the deadline. It cannot choose
-//!   where money goes, and nobody is paid for more than they committed.
+//! - operator: register an account's device and meter key (once, never changed), open
+//!   a round, and take the deposit back after the deadline if nobody settled.
+//! - verifier: submit the signed readings, once, up to the deadline. It cannot change a
+//!   reading or choose where money goes, and nobody is paid for more than they committed.
+//! - meter: sign a reading, which is valid for one contract, round, account and device.
 #![no_std]
 
 use soroban_sdk::{
-    contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, token,
-    Address, Env, Symbol, Vec,
+    contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error,
+    symbol_short, token, xdr::ToXdr, Address, Bytes, BytesN, Env, Symbol, Vec,
 };
 
 /// Rounds kept. Round `id` is stored in slot `id % SLOTS`.
@@ -66,6 +71,18 @@ pub enum State {
     Open = 0,
     Settled = 1,
     Refunded = 2,
+}
+
+/// What a winner's meter reported for the round's window.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Reading {
+    /// Energy the device would have used without the event.
+    pub normal_wh: u64,
+    /// Energy it did use.
+    pub used_wh: u64,
+    /// The meter's ed25519 signature over `reading_message`.
+    pub signature: BytesN<64>,
 }
 
 /// A winning bid, as given to `open`.
@@ -114,6 +131,10 @@ pub struct Round {
 pub struct Receipt {
     /// 0 for an empty entry.
     pub round: u64,
+    pub normal_wh: u64,
+    pub used_wh: u64,
+    /// The meter signature that was checked before paying.
+    pub signature: BytesN<64>,
     pub saved_wh: u64,
     pub committed_wh: u64,
     pub price_per_kwh: i128,
@@ -127,6 +148,8 @@ pub struct Receipt {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Account {
     pub device: Symbol,
+    /// Public key of the device's meter.
+    pub meter: BytesN<32>,
     /// Payouts ever recorded; receipt `n` is at `n % RECEIPTS`.
     pub payouts: u32,
     /// Total delivered to this account, in the units of the tokens used.
@@ -210,6 +233,29 @@ fn stats(env: &Env) -> Stats {
     env.storage().instance().get(&Key::Stats).unwrap()
 }
 
+/// The bytes a meter signs: the XDR of
+/// `("reading", network id, contract, round, account, device, normal_wh, used_wh)`.
+fn message(
+    env: &Env,
+    id: u64,
+    account: &Address,
+    device: &Symbol,
+    normal_wh: u64,
+    used_wh: u64,
+) -> Bytes {
+    (
+        symbol_short!("reading"),
+        env.ledger().network_id(),
+        env.current_contract_address(),
+        id,
+        account.clone(),
+        device.clone(),
+        normal_wh,
+        used_wh,
+    )
+        .to_xdr(env)
+}
+
 fn load(env: &Env, id: u64) -> Result<Round, Error> {
     let round: Option<Round> = env.storage().persistent().get(&Key::Slot(id % SLOTS));
     round.filter(|r| r.id == id).ok_or(Error::NoSuchRound)
@@ -261,9 +307,14 @@ impl FlexEscrow {
         );
     }
 
-    /// Operator: give an account its demo device. Permanent, so nobody can move a
-    /// household's device afterwards, the operator included.
-    pub fn register(env: Env, account: Address, device: Symbol) -> Result<(), Error> {
+    /// Operator: give an account its demo device and that device's meter key. Permanent,
+    /// so nobody can move a household's device or swap its meter afterwards.
+    pub fn register(
+        env: Env,
+        account: Address,
+        device: Symbol,
+        meter: BytesN<32>,
+    ) -> Result<(), Error> {
         address(&env, Key::Operator).require_auth();
         let key = Key::Account(account);
         if env.storage().persistent().has(&key) {
@@ -271,6 +322,9 @@ impl FlexEscrow {
         }
         let empty = Receipt {
             round: 0,
+            normal_wh: 0,
+            used_wh: 0,
+            signature: BytesN::from_array(&env, &[0; 64]),
             saved_wh: 0,
             committed_wh: 0,
             price_per_kwh: 0,
@@ -288,6 +342,7 @@ impl FlexEscrow {
             &key,
             &Account {
                 device,
+                meter,
                 payouts: 0,
                 earned: 0,
                 receipts,
@@ -411,9 +466,9 @@ impl FlexEscrow {
         Ok(id)
     }
 
-    /// Verifier: report the energy each winner saved, in the round's winner order.
-    /// The verifier's authorisation covers these exact figures.
-    pub fn settle(env: Env, id: u64, saved: Vec<u64>) -> Result<(), Error> {
+    /// Verifier: submit one signed reading per winner, in the round's winner order. A
+    /// signature that does not match its winner's meter key aborts the whole call.
+    pub fn settle(env: Env, id: u64, readings: Vec<Reading>) -> Result<(), Error> {
         address(&env, Key::Verifier).require_auth();
         let mut round = load(&env, id)?;
         if round.state != State::Open {
@@ -423,25 +478,31 @@ impl FlexEscrow {
         if now > round.deadline {
             return Err(Error::DeadlinePassed);
         }
-        if saved.len() != round.count {
+        if readings.len() != round.count {
             return Err(Error::ReadingsMismatch);
         }
         let mut total: i128 = 0;
-        for (i, wh) in saved.iter().enumerate() {
+        for (i, r) in readings.iter().enumerate() {
             let i = i as u32;
             let mut w = round.winners.get_unchecked(i);
+            let key = Key::Account(w.account.clone());
+            let mut a: Account = env.storage().persistent().get(&key).unwrap();
+            let msg = message(&env, id, &w.account, &a.device, r.normal_wh, r.used_wh);
+            env.crypto().ed25519_verify(&a.meter, &msg, &r.signature);
+            let wh = r.normal_wh.saturating_sub(r.used_wh);
             let amount = amount_for(&env, w.price_per_kwh, wh.min(w.committed_wh));
             total += amount;
             w.saved_wh = wh;
             w.paid = amount;
             w.delivered = pay(&env, &round.token, &w.account, amount);
 
-            let key = Key::Account(w.account.clone());
-            let mut a: Account = env.storage().persistent().get(&key).unwrap();
             a.receipts.set(
                 a.payouts % RECEIPTS,
                 Receipt {
                     round: id,
+                    normal_wh: r.normal_wh,
+                    used_wh: r.used_wh,
+                    signature: r.signature,
                     saved_wh: wh,
                     committed_wh: w.committed_wh,
                     price_per_kwh: w.price_per_kwh,
@@ -515,6 +576,22 @@ impl FlexEscrow {
             &amount,
         );
         Ok(amount)
+    }
+
+    /// The bytes a registered account's meter has to sign for round `id`.
+    pub fn reading_message(
+        env: Env,
+        id: u64,
+        account: Address,
+        normal_wh: u64,
+        used_wh: u64,
+    ) -> Result<Bytes, Error> {
+        let a: Account = env
+            .storage()
+            .persistent()
+            .get(&Key::Account(account.clone()))
+            .ok_or(Error::NotRegistered)?;
+        Ok(message(&env, id, &account, &a.device, normal_wh, used_wh))
     }
 
     pub fn owed(env: Env, account: Address, token: Address) -> i128 {

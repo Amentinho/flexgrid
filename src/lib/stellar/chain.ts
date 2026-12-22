@@ -15,7 +15,10 @@ export const sc = {
   i128: (v: bigint) => nativeToScVal(v, { type: "i128" }),
   symbol: (v: string) => nativeToScVal(v, { type: "symbol" }),
   bool: (v: boolean) => xdr.ScVal.scvBool(v),
-  u64s: (v: bigint[]) => xdr.ScVal.scvVec(v.map((x) => sc.u64(x))),
+  bytes: (v: Buffer) => xdr.ScVal.scvBytes(v),
+  /** `Vec<Reading>` */
+  readings: (r: { normalWh: bigint; usedWh: bigint; signature: Buffer }[]) =>
+    xdr.ScVal.scvVec(r.map((x) => struct({ normal_wh: sc.u64(x.normalWh), signature: sc.bytes(x.signature), used_wh: sc.u64(x.usedWh) }))),
   /** `Vec<Offer>`. A contract struct is a map with its field names in alphabetical order. */
   offers: (o: { account: string; pricePerKWh: bigint; committedWh: bigint }[]) =>
     xdr.ScVal.scvVec(o.map((x) => struct({ account: sc.address(x.account), committed_wh: sc.u64(x.committedWh), price_per_kwh: sc.i128(x.pricePerKWh) }))),

@@ -12,6 +12,7 @@ import { config as dotenv } from "dotenv";
 import { invoke, sc, server, submit } from "../src/lib/stellar/chain";
 import { EURC_TOKEN, PASSPHRASE, RPC_URL } from "../src/lib/stellar/config";
 import { escrowReader } from "../src/lib/stellar/escrow";
+import { meterPublicKey } from "../src/lib/stellar/meter";
 
 /** STELLAR_ENV_FILE points a trial deployment at its own keys, away from .env. */
 const envFile = process.env.STELLAR_ENV_FILE || ".env";
@@ -49,6 +50,8 @@ async function send(signer: Keypair, op: xdr.Operation, label: string, soroban =
 const operator = await account("STELLAR_OPERATOR_KEY");
 const verifier = await account("STELLAR_VERIFIER_KEY");
 await account("STELLAR_SPONSOR_KEY");
+/** The SIMULATED meters' keys are derived from this; the server that runs rounds holds it. */
+const meterSecret = keep("STELLAR_METER_SECRET", () => randomBytes(32).toString("hex"));
 
 let asset: Asset;
 if (testToken) {
@@ -95,7 +98,7 @@ if (!process.env.STELLAR_CONTRACT_ID) {
 const escrow = escrowReader(s, operator.publicKey(), process.env.STELLAR_CONTRACT_ID!);
 for (const label of ["ev", "heatpump", "boiler", "workshop"]) {
   const holder = process.env[`STELLAR_AGENT_${label.toUpperCase()}`]!;
-  if (!(await escrow.account(holder))) await invoke(s, operator, process.env.STELLAR_CONTRACT_ID!, "register", [sc.address(holder), sc.symbol(label)]);
+  if (!(await escrow.account(holder))) await invoke(s, operator, process.env.STELLAR_CONTRACT_ID!, "register", [sc.address(holder), sc.symbol(label), sc.bytes(meterPublicKey(meterSecret, holder))]);
 }
 
 console.log(`Contract   ${process.env.STELLAR_CONTRACT_ID}

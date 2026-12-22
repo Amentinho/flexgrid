@@ -32,10 +32,16 @@ export interface Receipt {
   pricePerKWh: bigint;
   paid: bigint;
   delivered: boolean;
+  normalWh: bigint;
+  usedWh: bigint;
+  /** The meter signature the contract checked before paying. */
+  signature: Buffer;
 }
 
 export interface Account {
   device: string;
+  /** Public key of the device's meter. */
+  meter: Buffer;
   earned: bigint;
   /** Newest first. */
   receipts: Receipt[];
@@ -72,7 +78,8 @@ export interface RawRound {
 export interface RawAccount {
   device: string;
   earned: bigint;
-  receipts: (RawAmounts & { round: bigint; at: bigint; replay: boolean })[];
+  meter: Uint8Array;
+  receipts: (RawAmounts & { round: bigint; at: bigint; replay: boolean; normal_wh: bigint; used_wh: bigint; signature: Uint8Array })[];
 }
 
 const amounts = (x: RawAmounts) => ({ savedWh: x.saved_wh, committedWh: x.committed_wh, pricePerKWh: x.price_per_kwh, paid: x.paid, delivered: x.delivered });
@@ -94,10 +101,11 @@ export function parseRound(r: RawRound): Round {
 export function parseAccount(a: RawAccount): Account {
   return {
     device: a.device,
+    meter: Buffer.from(a.meter),
     earned: a.earned,
     receipts: a.receipts
       .filter((x) => x.round > 0n)
-      .map((x) => ({ round: x.round, at: x.at, replay: x.replay, ...amounts(x) }))
+      .map((x) => ({ round: x.round, at: x.at, replay: x.replay, normalWh: x.normal_wh, usedWh: x.used_wh, signature: Buffer.from(x.signature), ...amounts(x) }))
       .sort((x, y) => Number(y.round - x.round)),
   };
 }

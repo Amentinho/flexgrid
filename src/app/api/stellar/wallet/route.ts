@@ -2,6 +2,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 import { access } from "@/lib/stellar/access";
 import { invoke, sc, server } from "@/lib/stellar/chain";
 import { isHomeDevice, loadStellarConfig } from "@/lib/stellar/config";
+import { meterPublicKey } from "@/lib/stellar/meter";
 import { checkDeployment, sponsorDeployment } from "@/lib/stellar/sponsor";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +34,7 @@ export async function POST(req: Request) {
     const deployTx = await sponsorDeployment(s, cfg.sponsorKey, deployment);
     // A round may be using the operator account at the same moment (sequence clash), so try a few times:
     // without the link the new wallet would have no device.
-    const link = () => invoke(s, Keypair.fromSecret(cfg.operatorKey), cfg.contractId, "register", [sc.address(deployment.contractId), sc.symbol(body.device as string)]);
+    const link = () => invoke(s, Keypair.fromSecret(cfg.operatorKey), cfg.contractId, "register", [sc.address(deployment.contractId), sc.symbol(body.device as string), sc.bytes(meterPublicKey(cfg.meterSecret, deployment.contractId))]);
     const pause = () => new Promise((r) => setTimeout(r, 6000));
     const linked = await link().catch(() => pause().then(link)).catch(() => pause().then(link));
     return Response.json({ wallet: deployment.contractId, deployTx, linkTx: linked.hash });

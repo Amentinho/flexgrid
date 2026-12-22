@@ -6,6 +6,7 @@ import { ACCOUNT_WASM_HASH, WEBAUTHN_VERIFIER } from "../../src/lib/stellar/conf
 import { parseAccount, parseRound } from "../../src/lib/stellar/escrow";
 import { planNeedSpain } from "../../src/lib/agents/grid";
 import { roundAllowed } from "../../src/lib/stellar/limits";
+import { meterKey, meterPublicKey, readingMessage, signReading, verifyReading } from "../../src/lib/stellar/meter";
 import { committedWh, formatToken, payout, pricePerKWh } from "../../src/lib/stellar/money";
 import { replayGrid } from "../../src/lib/stellar/replay";
 import { checkDeployment } from "../../src/lib/stellar/sponsor";
@@ -34,8 +35,8 @@ describe("rounds and accounts from contract storage", () => {
     expect(r.winners).toHaveLength(1);
   });
   it("lists an account's receipts newest first", () => {
-    const receipt = (round: bigint) => ({ round, at: round, replay: false, ...amounts });
-    const a = parseAccount({ device: "ev", earned: 900_000n, receipts: [receipt(4n), receipt(0n), receipt(9n)] });
+    const receipt = (round: bigint) => ({ round, at: round, replay: false, normal_wh: 3000n, used_wh: 1500n, signature: new Uint8Array(64), ...amounts });
+    const a = parseAccount({ device: "ev", meter: new Uint8Array(32), earned: 900_000n, receipts: [receipt(4n), receipt(0n), receipt(9n)] });
     expect(a.receipts.map((x) => x.round)).toEqual([9n, 4n]);
   });
 });
@@ -108,5 +109,21 @@ describe("replay of the recorded day", () => {
       expect(need).not.toBeNull();
       expect(need!.window.start.getTime()).toBeGreaterThanOrEqual(at.getTime());
     }
+  });
+});
+
+describe("signed meter readings", () => {
+  const reading = { contractId: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM", round: 7n, account: "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF", device: "ev", normalWh: 11_000n, usedWh: 150n };
+  it("encodes the same bytes as the contract (test.rs has the same vector)", () => {
+    expect(readingMessage(reading, Buffer.alloc(32)).toString("hex")).toBe("0000001000000001000000080000000f0000000772656164696e67000000000d0000002000000000000000000000000000000000000000000000000000000000000000000000001200000001000000000000000000000000000000000000000000000000000000000000000100000005000000000000000700000012000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f0000000265760000000000050000000000002af8000000050000000000000096");
+  });
+  it("gives each account its own key, and signs nothing that can be reused", () => {
+    const { signature } = signReading("secret", reading);
+    const key = meterPublicKey("secret", reading.account);
+    expect(verifyReading(key, reading, signature)).toBe(true);
+    expect(verifyReading(key, { ...reading, round: 8n }, signature)).toBe(false);
+    expect(verifyReading(key, { ...reading, device: "boiler" }, signature)).toBe(false);
+    expect(verifyReading(key, { ...reading, usedWh: 0n }, signature)).toBe(false);
+    expect(meterKey("secret", "another account").publicKey()).not.toBe(meterKey("secret", reading.account).publicKey());
   });
 });
