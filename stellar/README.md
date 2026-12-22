@@ -1,9 +1,10 @@
 # FlexEscrow on Stellar
 
-A Soroban contract that pays for demand flexibility per kWh. The operator deposits EURC or a test token, records the
-winners, a verifier authorises the energy each one saved, and the contract pays `kWh x price` and returns the rest.
+A Soroban contract that pays for demand flexibility per kWh. The operator deposits EURC or a test token and names the
+winners; each winner's meter signs what the device would normally have used and what it did use; a verifier submits the
+readings; the contract checks every signature, pays `kWh x price` for the difference and returns the rest.
 
-The energy figures are **simulated**: no real meter is read. The `/stellar` screens of the web app use this contract;
+**The meters are simulated, and the demo server holds their signing keys.** No real meter is read. The `/stellar` screens of the web app use this contract;
 the rest of the app settles on Hedera and is unchanged.
 
 ## Web app
@@ -54,15 +55,30 @@ one web address, so create wallets on the address you will demo from.
 
 | Call | Who authorises | Effect |
 |---|---|---|
-| `register(account, device)` | operator | Gives an account its demo device, once. Only registered accounts can win |
+| `register(account, device, meter)` | operator | Gives an account its device and meter key, once. Only registered accounts can win |
 | `open(token, deposit, deadline, replay, offers)` | operator | Stores the winners, moves the deposit in, returns the round id |
-| `settle(id, [saved_wh, ...])` | verifier | Pays each winner and returns the remainder, once, up to the deadline |
+| `settle(id, [{normal_wh, used_wh, signature}, ...])` | verifier | Checks each meter signature, pays each winner and returns the remainder, once, up to the deadline |
 | `refund(id)` | operator | Returns the deposit if no settlement arrived by the deadline |
 | `claim(account, token)` | anyone | Retries payments that failed; they can only go to the account they are owed to |
-| `rounds`, `get_round`, `account`, `owed`, `stats`, `roles` | read only | What the screens show |
+| `rounds`, `get_round`, `account`, `reading_message`, `owed`, `stats`, `roles` | read only | What the screens show |
 
 Energy is in watt-hours and money in the token's smallest units. A payment is
-`price_per_kwh * min(saved_wh, committed_wh) / 1000`, rounded down. A round holds at most 4 winners.
+`price_per_kwh * min(normal_wh - used_wh, committed_wh) / 1000`, rounded down. A round holds at most 4 winners.
+
+## Signed readings
+
+Each account is registered with its device and the public key of that device's meter (ed25519). A meter signs the XDR of
+`("reading", network id, contract, round id, account, device, normal_wh, used_wh)`; the contract's `reading_message`
+returns those bytes. The contract rejects the whole settlement if any signature does not match, so a changed figure, another
+device's reading, or a reading from another round or contract moves no money.
+
+What this shows and what it does not: the contract pays only for figures signed by the registered key, and the verifier
+cannot alter them. It does **not** show that the figures are true. Here the meter is a simulator and **the demo server
+holds its key** (every key is derived from `STELLAR_METER_SECRET`), so the server could sign anything. In a real
+deployment the key would live inside the meter and never leave it.
+
+"Normal use" is what the simulator says the device would have drawn in the window without the event. It is a modelled
+schedule, not a measured history.
 
 ## Fees
 
@@ -73,7 +89,7 @@ contract keeps a fixed amount of storage:
 - each account has one entry, created at full size;
 - entries are kept for 30 days from their last write (afterwards they are archived and can be restored).
 
-Measured on testnet with a trial deployment:
+Measured on testnet with a trial deployment (before meter signatures were added; they add computation, and 64 bytes per stored receipt):
 
 | Transaction | Fee (XLM) |
 |---|---|
@@ -88,9 +104,9 @@ varied more than a hundredfold within a day. Compare figures taken at the same t
 
 ## Trust model
 
-- The verifier cannot send money elsewhere and cannot push a payment above the committed energy, but is trusted for
-  the figures within that limit.
-- The verifier's authorisation covers the exact round and figures (Soroban `require_auth`).
+- The verifier cannot send money elsewhere, cannot change a signed reading, and cannot push a payment above the
+  committed energy. It can fail to submit, and then the deposit goes back to the operator after the deadline.
+- The meter key is trusted for the figures, within that limit.
 - The operator cannot take a deposit back before the deadline. If the verifier never settles, winners are not paid and
   the operator gets the deposit back.
 - The operator chooses winners, prices and the token. Winners should check them on chain (`get_round`).

@@ -26,6 +26,8 @@ export interface StellarConfig {
   verifierKey: string;
   /** Pays the network fee when a household wallet is created. */
   sponsorKey: string;
+  /** Every SIMULATED meter's key is derived from this: the demo server holds them all. */
+  meterSecret: string;
   /** Payout account of each fleet device that no household wallet is playing in a round. */
   agents: Record<string, string>;
   /** Most one round may deposit, in token smallest units. */
@@ -54,6 +56,7 @@ export function loadStellarConfig(env: NodeJS.ProcessEnv = process.env): Stellar
     operatorKey: need("STELLAR_OPERATOR_KEY"),
     verifierKey: need("STELLAR_VERIFIER_KEY"),
     sponsorKey: need("STELLAR_SPONSOR_KEY"),
+    meterSecret: need("STELLAR_METER_SECRET"),
     agents: {
       ev: need("STELLAR_AGENT_EV"),
       heatpump: need("STELLAR_AGENT_HEATPUMP"),

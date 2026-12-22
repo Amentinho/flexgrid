@@ -100,7 +100,7 @@ Builder feedback for Bloxchain is in [`FEEDBACK.md`](FEEDBACK.md). Where the SDK
 
 ## Stellar: pay-per-kWh escrow
 
-[`stellar/`](stellar/) holds a Soroban version of the escrow, deployed on Stellar testnet: the operator deposits a token, a verifier authorises the kWh each winner saved (SIMULATED), and the contract pays `kWh x price` and returns the rest. The web app's `/stellar` and `/stellar/home` screens run rounds on it, with a passkey wallet for a household; the rest of the app settles on Hedera. Details and transactions: [`stellar/README.md`](stellar/README.md).
+[`stellar/`](stellar/) holds a Soroban version of the escrow, deployed on Stellar testnet: the operator deposits a token, each winner's meter (SIMULATED, its key held by the demo server) signs its readings, and the contract checks them and pays `kWh x price` and returns the rest. The web app's `/stellar` and `/stellar/home` screens run rounds on it, with a passkey wallet for a household; the rest of the app settles on Hedera. Details and transactions: [`stellar/README.md`](stellar/README.md).
 
 ## Architecture
 

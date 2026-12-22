@@ -1,7 +1,7 @@
 /**
  * One market round on STELLAR testnet:
  *   grid need (Red Eléctrica) -> load agents bid -> reverse auction -> FlexEscrow records the winners
- *   -> SIMULATED meter -> the verifier authorises the saved energy -> the contract pays in EURC.
+ *   -> SIMULATED meters sign their readings -> the verifier submits them -> the contract checks them and pays.
  * The planning, auction and device models are shared with the Hedera market; settlement is separate.
  */
 import { Keypair } from "@stellar/stellar-sdk";
@@ -18,6 +18,7 @@ import { invoke, read, sc, server } from "./chain";
 import type { StellarConfig } from "./config";
 import { escrowReader } from "./escrow";
 import { roundAllowed } from "./limits";
+import { signReading } from "./meter";
 import { committedWh, formatToken, payout, pricePerKWh, UNITS_PER_CENT } from "./money";
 
 export interface StellarRoundDeps {
@@ -128,20 +129,23 @@ export async function runStellarRound(d: StellarRoundDeps): Promise<{ id: bigint
   const names = winners.map((w) => (w.label === device ? `${w.label} (your wallet)` : w.label)).join(", ");
   say(`Operator deposited ${money(deposit)} for round ${id}: ${names}  ${tx(opened.hash)}`);
 
-  // 4. SIMULATED meter, seeded by a ledger hash nobody knew when bidding.
+  // 4. SIMULATED meters, seeded by a ledger hash nobody knew when bidding.
   const seed = (await s.getLedgers({ startLedger: opened.ledger, pagination: { limit: 1 } })).ledgers[0].hash;
   const events = (d.ownerEvents ?? []).filter((l) => OWNER_EVENTS[l]);
   say(`Simulated meter seeded from ledger ${opened.ledger} (${seed.slice(0, 12)}…)`);
+  const wattHours = (kWh: number) => BigInt(Math.max(0, Math.round(kWh * 1000)));
   const readings = winners.map((w) => {
     const r = simulateDeviceDelivery({ seed, round: String(id), device: FLEET.find((x) => x.label === w.label)!, window: win, committedKW: w.kW, now: at, ownerEvent: events.includes(w.label) });
-    const saved = BigInt(Math.max(0, Math.round((r.beforeKWh - r.afterKWh) * 1000)));
-    say(`  ${w.label}: saved ${Number(saved) / 1000} of ${Number(w.committedWh) / 1000} kWh (simulated: ${r.cause})`);
-    return { ...w, saved };
+    // Each meter signs its own reading with its own key (held by this demo server).
+    const signed = signReading(cfg.meterSecret, { contractId: cfg.contractId, round: id, account: w.account, device: w.label, normalWh: wattHours(r.beforeKWh), usedWh: wattHours(r.afterKWh) });
+    const saved = signed.normalWh > signed.usedWh ? signed.normalWh - signed.usedWh : 0n;
+    say(`  ${w.label}: meter signed ${Number(signed.usedWh) / 1000} kWh used against ${Number(signed.normalWh) / 1000} normal, saved ${Number(saved) / 1000} (simulated: ${r.cause})`);
+    return { ...w, ...signed, saved };
   });
 
   // 5. The verifier settles.
-  const settled = await invoke(s, verifier, cfg.contractId, "settle", [sc.u64(id), sc.u64s(readings.map((r) => r.saved))]);
+  const settled = await invoke(s, verifier, cfg.contractId, "settle", [sc.u64(id), sc.readings(readings)]);
   for (const r of readings) say(`Paid ${r.label}${r.label === device ? " (your wallet)" : ""}: ${money(payout(r.pricePerKWh, r.saved, r.committedWh))}`);
-  say(`Verifier settled, remainder returned to the operator  ${tx(settled.hash)}`);
+  say(`Contract checked the meter signatures and paid; remainder returned to the operator  ${tx(settled.hash)}`);
   return { id };
 }

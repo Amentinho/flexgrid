@@ -241,7 +241,7 @@ Docs vs SDK differences found while building it are in `docs/research/findings.m
 
 ## 12. Stellar escrow (Soroban, testnet)
 
-A separate, pay-per-kWh escrow in [`stellar/`](stellar/), used by the `/stellar` screens; the Hedera settlement is unchanged. The operator deposits EURC or a test token per round and records winners (price per kWh, committed Wh); a verifier authorises the saved Wh; the contract pays `price x min(saved, committed)` and returns the rest. No bond and no 90% threshold. Refund to the operator after the deadline if nothing was settled; failed payments stay claimable. Meter figures are SIMULATED.
+A separate, pay-per-kWh escrow in [`stellar/`](stellar/), used by the `/stellar` screens; the Hedera settlement is unchanged. The operator deposits EURC or a test token per round and records winners (price per kWh, committed Wh); a verifier submits readings signed by each device's meter key (SIMULATED meters; the demo server holds the keys); the contract checks the signatures and pays `price x min(saved, committed)` and returns the rest. No bond and no 90% threshold. Refund to the operator after the deadline if nothing was settled; failed payments stay claimable. Meter figures are SIMULATED.
 
 - [x] Contract and unit tests (`cargo test` in `stellar/`)
 - [x] Deployed on testnet; one round run with a test token

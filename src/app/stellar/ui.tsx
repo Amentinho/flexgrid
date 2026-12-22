@@ -11,6 +11,7 @@ export function Labels() {
     <div className="row">
       <span className="badge">Stellar testnet</span>
       <span className="badge sim">SIMULATED meters</span>
+      <span className="badge sim">Demo server holds the meter keys</span>
     </div>
   );
 }
