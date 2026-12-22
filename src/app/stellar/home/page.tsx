@@ -58,7 +58,7 @@ export default function HomePage() {
               {home ? home.balance : "…"} {view?.tokenCode}
             </div>
             <div className="l">
-              {home?.device ? `${NAMES[home.device] ?? home.device} · paid ${home.earned} ${view?.tokenCode} in recorded rounds` : home ? "This wallet has no demo device." : "Reading the contract…"}
+              {home?.device ? `${NAMES[home.device] ?? home.device} · paid ${home.earned} ${view?.tokenCode} in all` : home ? "This wallet has no demo device." : "Reading the contract…"}
             </div>
             <a className="mono" href={`https://stellar.expert/explorer/testnet/contract/${wallet}`} target="_blank" rel="noreferrer">
               {wallet.slice(0, 8)}…{wallet.slice(-6)}

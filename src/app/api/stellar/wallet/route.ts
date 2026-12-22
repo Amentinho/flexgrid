@@ -33,7 +33,7 @@ export async function POST(req: Request) {
     const deployTx = await sponsorDeployment(s, cfg.sponsorKey, deployment);
     // A round may be using the operator account at the same moment (sequence clash), so try a few times:
     // without the link the new wallet would have no device.
-    const link = () => invoke(s, Keypair.fromSecret(cfg.operatorKey), cfg.contractId, "register_home", [sc.address(deployment.contractId), sc.symbol(body.device as string)]);
+    const link = () => invoke(s, Keypair.fromSecret(cfg.operatorKey), cfg.contractId, "register", [sc.address(deployment.contractId), sc.symbol(body.device as string)]);
     const pause = () => new Promise((r) => setTimeout(r, 6000));
     const linked = await link().catch(() => pause().then(link)).catch(() => pause().then(link));
     return Response.json({ wallet: deployment.contractId, deployTx, linkTx: linked.hash });

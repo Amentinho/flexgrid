@@ -2,13 +2,23 @@
 import { Address, BASE_FEE, Contract, Keypair, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr, type Transaction } from "@stellar/stellar-sdk";
 import { PASSPHRASE } from "./config";
 
+const struct = (fields: Record<string, xdr.ScVal>) =>
+  xdr.ScVal.scvMap(
+    Object.keys(fields)
+      .sort()
+      .map((k) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(k), val: fields[k] })),
+  );
+
 export const sc = {
   address: (a: string) => new Address(a).toScVal(),
   u64: (v: bigint) => nativeToScVal(v, { type: "u64" }),
   i128: (v: bigint) => nativeToScVal(v, { type: "i128" }),
   symbol: (v: string) => nativeToScVal(v, { type: "symbol" }),
-  /** `Vec<(Address, u64)>` */
-  readings: (r: { account: string; wh: bigint }[]) => xdr.ScVal.scvVec(r.map((x) => xdr.ScVal.scvVec([new Address(x.account).toScVal(), nativeToScVal(x.wh, { type: "u64" })]))),
+  bool: (v: boolean) => xdr.ScVal.scvBool(v),
+  u64s: (v: bigint[]) => xdr.ScVal.scvVec(v.map((x) => sc.u64(x))),
+  /** `Vec<Offer>`. A contract struct is a map with its field names in alphabetical order. */
+  offers: (o: { account: string; pricePerKWh: bigint; committedWh: bigint }[]) =>
+    xdr.ScVal.scvVec(o.map((x) => struct({ account: sc.address(x.account), committed_wh: sc.u64(x.committedWh), price_per_kwh: sc.i128(x.pricePerKWh) }))),
 };
 
 export const server = (rpcUrl: string) => new rpc.Server(rpcUrl);
@@ -29,6 +39,8 @@ export async function read(s: rpc.Server, source: string, contractId: string, fn
 export interface Sent {
   hash: string;
   ledger: number;
+  /** What the contract function returned. */
+  value?: unknown;
 }
 
 export async function submit(s: rpc.Server, tx: Transaction, label: string): Promise<Sent> {
@@ -36,7 +48,7 @@ export async function submit(s: rpc.Server, tx: Transaction, label: string): Pro
   if (sent.status === "ERROR" || sent.status === "TRY_AGAIN_LATER") throw new Error(`${label}: the network did not accept the transaction (${sent.status})`);
   const done = await s.pollTransaction(sent.hash, { attempts: 30, sleepStrategy: () => 1000 });
   if (done.status !== "SUCCESS") throw new Error(`${label}: transaction ${sent.hash} ${done.status === "FAILED" ? "failed" : "not confirmed yet"}`);
-  return { hash: sent.hash, ledger: done.ledger };
+  return { hash: sent.hash, ledger: done.ledger, value: done.returnValue ? scValToNative(done.returnValue) : undefined };
 }
 
 /** Call a contract function as `signer` (which also gives its `require_auth`). */

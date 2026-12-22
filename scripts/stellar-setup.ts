@@ -9,10 +9,13 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { Address, Asset, BASE_FEE, Keypair, Operation, TransactionBuilder, hash, scValToNative, type xdr } from "@stellar/stellar-sdk";
 import { config as dotenv } from "dotenv";
-import { server, submit } from "../src/lib/stellar/chain";
+import { invoke, sc, server, submit } from "../src/lib/stellar/chain";
 import { EURC_TOKEN, PASSPHRASE, RPC_URL } from "../src/lib/stellar/config";
+import { escrowReader } from "../src/lib/stellar/escrow";
 
-dotenv({ quiet: true });
+/** STELLAR_ENV_FILE points a trial deployment at its own keys, away from .env. */
+const envFile = process.env.STELLAR_ENV_FILE || ".env";
+dotenv({ path: envFile, quiet: true });
 const testToken = process.argv.includes("--test-token");
 const s = server(process.env.STELLAR_RPC_URL || RPC_URL);
 
@@ -20,8 +23,8 @@ const s = server(process.env.STELLAR_RPC_URL || RPC_URL);
 function keep(name: string, value: () => string): string {
   if (process.env[name]) return process.env[name]!;
   const v = value();
-  const text = existsSync(".env") ? readFileSync(".env", "utf8") : "";
-  appendFileSync(".env", `${text && !text.endsWith("\n") ? "\n" : ""}${name}=${v}\n`);
+  const text = existsSync(envFile) ? readFileSync(envFile, "utf8") : "";
+  appendFileSync(envFile, `${text && !text.endsWith("\n") ? "\n" : ""}${name}=${v}\n`);
   process.env[name] = v;
   return v;
 }
@@ -86,6 +89,13 @@ if (!process.env.STELLAR_CONTRACT_ID) {
   const result = made.value as { returnValue?: xdr.ScVal };
   keep("STELLAR_CONTRACT_ID", () => scValToNative(result.returnValue!) as string);
   console.log(`Contract deployed: https://lab.stellar.org/r/testnet/contract/${process.env.STELLAR_CONTRACT_ID}  (tx ${made.hash})`);
+}
+
+// Winners must be registered. The fleet's own accounts are; households are added when they create a wallet.
+const escrow = escrowReader(s, operator.publicKey(), process.env.STELLAR_CONTRACT_ID!);
+for (const label of ["ev", "heatpump", "boiler", "workshop"]) {
+  const holder = process.env[`STELLAR_AGENT_${label.toUpperCase()}`]!;
+  if (!(await escrow.account(holder))) await invoke(s, operator, process.env.STELLAR_CONTRACT_ID!, "register", [sc.address(holder), sc.symbol(label)]);
 }
 
 console.log(`Contract   ${process.env.STELLAR_CONTRACT_ID}

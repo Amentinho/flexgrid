@@ -2,8 +2,7 @@
 import { StrKey, Keypair } from "@stellar/stellar-sdk";
 import { read, sc, server } from "./chain";
 import type { StellarConfig } from "./config";
-import { escrowReader, paidTo, type Round } from "./escrow";
-import { isReplay, openedAt } from "./limits";
+import { escrowReader, type Receipt, type Round, type Winner } from "./escrow";
 import { formatToken } from "./money";
 
 export const isWallet = (x: unknown): x is string => typeof x === "string" && StrKey.isValidContract(x);
@@ -23,22 +22,22 @@ export interface StellarView {
   home?: { wallet: string; device: string | null; balance: string; earned: string; history: RoundRow[] };
 }
 
+const iso = (unixS: bigint) => new Date(Number(unixS) * 1000).toISOString();
+
+const winnerRow = (who: string, w: Omit<Winner, "account">) => ({
+  who,
+  savedKWh: Number(w.savedWh) / 1000,
+  committedKWh: Number(w.committedWh) / 1000,
+  pricePerKWh: formatToken(w.pricePerKWh, 3),
+  paid: formatToken(w.paid, 4),
+  unpaid: w.paid > 0n && !w.delivered,
+});
+
 export function roundRow(r: Round, name: (account: string) => string): RoundRow {
-  return {
-    id: String(r.id),
-    at: new Date(openedAt(r.id) * 1000).toISOString(),
-    replay: isReplay(r.id),
-    state: r.state,
-    winners: r.winners.map((w) => ({
-      who: name(w.account),
-      savedKWh: Number(w.savedWh) / 1000,
-      committedKWh: Number(w.committedWh) / 1000,
-      pricePerKWh: formatToken(w.pricePerKWh, 3),
-      paid: formatToken(paidTo(w), 4),
-      unpaid: w.unpaid > 0n,
-    })),
-  };
+  return { id: String(r.id), at: iso(r.openedAt), replay: r.replay, state: r.state, winners: r.winners.map((w) => winnerRow(name(w.account), w)) };
 }
+
+const receiptRow = (x: Receipt): RoundRow => ({ id: String(x.round), at: iso(x.at), replay: x.replay, state: "Settled", winners: [winnerRow("your home", x)] });
 
 export async function stellarView(cfg: StellarConfig, wallet?: string): Promise<StellarView> {
   const s = server(cfg.rpcUrl);
@@ -46,18 +45,17 @@ export async function stellarView(cfg: StellarConfig, wallet?: string): Promise<
   const escrow = escrowReader(s, source, cfg.contractId);
   const agents = Object.fromEntries(Object.entries(cfg.agents).map(([label, a]) => [a, label]));
   const name = (a: string) => (a === wallet ? "your home" : (agents[a] ?? "a household wallet"));
-  const rows = async (ids: bigint[]) => (await Promise.all(ids.map((id) => escrow.round(id)))).reverse().map((r) => roundRow(r, name));
 
-  const view: StellarView = { contractId: cfg.contractId, tokenCode: cfg.tokenCode, rounds: await rows((await escrow.recent()).slice(-6)) };
+  const view: StellarView = { contractId: cfg.contractId, tokenCode: cfg.tokenCode, rounds: (await escrow.rounds()).slice(0, 6).map((r) => roundRow(r, name)) };
   if (wallet) {
-    const [device, ids, balance] = await Promise.all([
-      escrow.homeDevice(wallet),
-      escrow.history(wallet),
-      read(s, source, cfg.tokenId, "balance", [sc.address(wallet)]) as Promise<bigint>,
-    ]);
-    const rounds = await Promise.all(ids.map((id) => escrow.round(id)));
-    const earned = rounds.flatMap((r) => r.winners).filter((w) => w.account === wallet && w.unpaid === 0n).reduce((sum, w) => sum + paidTo(w), 0n);
-    view.home = { wallet, device, balance: formatToken(balance, 4), earned: formatToken(earned, 4), history: rounds.reverse().map((r) => roundRow(r, name)) };
+    const [account, balance] = await Promise.all([escrow.account(wallet), read(s, source, cfg.tokenId, "balance", [sc.address(wallet)]) as Promise<bigint>]);
+    view.home = {
+      wallet,
+      device: account?.device ?? null,
+      balance: formatToken(balance, 4),
+      earned: formatToken(account?.earned ?? 0n, 4),
+      history: (account?.receipts ?? []).map(receiptRow),
+    };
   }
   return view;
 }

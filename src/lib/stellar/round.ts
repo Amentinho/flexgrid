@@ -17,7 +17,7 @@ import { decideStellarBid } from "./bidding";
 import { invoke, read, sc, server } from "./chain";
 import type { StellarConfig } from "./config";
 import { escrowReader } from "./escrow";
-import { roundAllowed, roundId } from "./limits";
+import { roundAllowed } from "./limits";
 import { committedWh, formatToken, payout, pricePerKWh, UNITS_PER_CENT } from "./money";
 
 export interface StellarRoundDeps {
@@ -51,21 +51,19 @@ export async function runStellarRound(d: StellarRoundDeps): Promise<{ id: bigint
   const nowS = Math.floor(now.getTime() / 1000);
   const money = (u: bigint) => `${formatToken(u)} ${cfg.tokenCode}`;
 
-  const recent = await escrow.recent();
   if (!d.unlimited) {
-    const gate = roundAllowed(recent, nowS, cfg);
+    const gate = roundAllowed(await escrow.stats(), nowS, cfg);
     if (!gate.ok) throw new Error(gate.error);
   }
   // A round that broke after opening keeps its deposit until the deadline: take any such deposits back.
-  for (const id of recent.slice(-5)) {
-    const r = await escrow.round(id);
+  for (const r of await escrow.rounds()) {
     if (r.state === "Open" && Number(r.deadline) < nowS) {
-      const sent = await invoke(s, operator, cfg.contractId, "refund", [sc.u64(id)]);
-      say(`Refunded unfinished round ${id}: ${money(r.deposit)}  ${tx(sent.hash)}`);
+      const sent = await invoke(s, operator, cfg.contractId, "refund", [sc.u64(r.id)]);
+      say(`Refunded unfinished round ${r.id}: ${money(r.deposit)}  ${tx(sent.hash)}`);
     }
   }
 
-  const device = d.home ? await escrow.homeDevice(d.home) : null;
+  const device = d.home ? ((await escrow.account(d.home))?.device ?? null) : null;
   if (d.home && !device) throw new Error("This wallet has no device yet. Create one on the household screen.");
 
   // 1. The grid agent's need.
@@ -118,37 +116,32 @@ export async function runStellarRound(d: StellarRoundDeps): Promise<{ id: bigint
   say(`Auction: ${award.status}, winners ${award.winners.map((w) => w.agent).join(", ")}.`);
   if (device && !award.winners.some((w) => w.agent === device)) say(`Your ${device} did not win this round, so your wallet is not paid.`);
 
-  // 3. Escrow: deposit, then record each winner.
+  // 3. Escrow: deposit and record the winners, in one transaction.
   const winners = award.winners.map((w) => {
     const wh = committedWh(w.kW, hours);
-    return { label: w.agent, kW: w.kW, wh, price: pricePerKWh(w.priceUnits, wh), account: w.agent === device ? d.home! : cfg.agents[w.agent] };
+    return { label: w.agent, kW: w.kW, committedWh: wh, pricePerKWh: pricePerKWh(w.priceUnits, wh), account: w.agent === device ? d.home! : cfg.agents[w.agent] };
   });
-  const deposit = winners.reduce((sum, w) => sum + payout(w.price, w.wh, w.wh), 0n);
-  let id = roundId(Math.floor(Date.now() / 1000), !!d.replay);
-  while (recent.includes(id)) id += 1n;
-  const opened = await invoke(s, operator, cfg.contractId, "open", [sc.u64(id), sc.address(cfg.tokenId), sc.i128(deposit), sc.u64(BigInt(Math.floor(Date.now() / 1000) + 3600))]);
-  say(`Operator deposited ${money(deposit)} (round ${id})  ${tx(opened.hash)}`);
-  let lastLedger = opened.ledger;
-  for (const w of winners) {
-    const sent = await invoke(s, operator, cfg.contractId, "record_winner", [sc.u64(id), sc.address(w.account), sc.i128(w.price), sc.u64(w.wh)]);
-    lastLedger = sent.ledger;
-    say(`Recorded ${w.label}${w.label === device ? " (your wallet)" : ""}  ${tx(sent.hash)}`);
-  }
+  const deposit = winners.reduce((sum, w) => sum + payout(w.pricePerKWh, w.committedWh, w.committedWh), 0n);
+  const deadline = BigInt(Math.floor(Date.now() / 1000) + 3600);
+  const opened = await invoke(s, operator, cfg.contractId, "open", [sc.address(cfg.tokenId), sc.i128(deposit), sc.u64(deadline), sc.bool(!!d.replay), sc.offers(winners)]);
+  const id = opened.value as bigint;
+  const names = winners.map((w) => (w.label === device ? `${w.label} (your wallet)` : w.label)).join(", ");
+  say(`Operator deposited ${money(deposit)} for round ${id}: ${names}  ${tx(opened.hash)}`);
 
   // 4. SIMULATED meter, seeded by a ledger hash nobody knew when bidding.
-  const seed = (await s.getLedgers({ startLedger: lastLedger, pagination: { limit: 1 } })).ledgers[0].hash;
+  const seed = (await s.getLedgers({ startLedger: opened.ledger, pagination: { limit: 1 } })).ledgers[0].hash;
   const events = (d.ownerEvents ?? []).filter((l) => OWNER_EVENTS[l]);
-  say(`Simulated meter seeded from ledger ${lastLedger} (${seed.slice(0, 12)}…)`);
+  say(`Simulated meter seeded from ledger ${opened.ledger} (${seed.slice(0, 12)}…)`);
   const readings = winners.map((w) => {
     const r = simulateDeviceDelivery({ seed, round: String(id), device: FLEET.find((x) => x.label === w.label)!, window: win, committedKW: w.kW, now: at, ownerEvent: events.includes(w.label) });
     const saved = BigInt(Math.max(0, Math.round((r.beforeKWh - r.afterKWh) * 1000)));
-    say(`  ${w.label}: saved ${Number(saved) / 1000} of ${Number(w.wh) / 1000} kWh (simulated: ${r.cause})`);
+    say(`  ${w.label}: saved ${Number(saved) / 1000} of ${Number(w.committedWh) / 1000} kWh (simulated: ${r.cause})`);
     return { ...w, saved };
   });
 
   // 5. The verifier settles.
-  const settled = await invoke(s, verifier, cfg.contractId, "settle", [sc.u64(id), sc.readings(readings.map((r) => ({ account: r.account, wh: r.saved })))]);
-  for (const r of readings) say(`Paid ${r.label}${r.label === device ? " (your wallet)" : ""}: ${money(payout(r.price, r.saved, r.wh))}`);
+  const settled = await invoke(s, verifier, cfg.contractId, "settle", [sc.u64(id), sc.u64s(readings.map((r) => r.saved))]);
+  for (const r of readings) say(`Paid ${r.label}${r.label === device ? " (your wallet)" : ""}: ${money(payout(r.pricePerKWh, r.saved, r.committedWh))}`);
   say(`Verifier settled, remainder returned to the operator  ${tx(settled.hash)}`);
   return { id };
 }
