@@ -21,6 +21,7 @@ export default function StellarPage() {
       </p>
       <div className="row">
         <Link href="/stellar/home">{wallet ? "Your household wallet →" : "Get a household wallet →"}</Link>
+        <Link href="/stellar/replay">Replay a real peak day</Link>
         <Link href="/">Hedera version</Link>
         {view && (
           <a href={`https://lab.stellar.org/r/testnet/contract/${view.contractId}`} target="_blank" rel="noreferrer">

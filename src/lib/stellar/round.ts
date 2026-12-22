@@ -17,7 +17,7 @@ import { decideStellarBid } from "./bidding";
 import { invoke, read, sc, server } from "./chain";
 import type { StellarConfig } from "./config";
 import { escrowReader } from "./escrow";
-import { roundAllowed } from "./limits";
+import { roundAllowed, roundId } from "./limits";
 import { committedWh, formatToken, payout, pricePerKWh, UNITS_PER_CENT } from "./money";
 
 export interface StellarRoundDeps {
@@ -31,6 +31,10 @@ export interface StellarRoundDeps {
   now?: Date;
   /** Plan from this grid data instead of the live feed (used by replays). */
   grid?: { data: SpainGrid; at: Date };
+  /** Marks the round as a replay on chain. */
+  replay?: boolean;
+  /** Outdoor temperature to assume instead of the live forecast. */
+  outdoorC?: number;
   say?: (line: string) => void;
 }
 
@@ -67,13 +71,14 @@ export async function runStellarRound(d: StellarRoundDeps): Promise<{ id: bigint
   // 1. The grid agent's need.
   const at = d.grid?.at ?? now;
   const grid = d.grid?.data ?? (await getSpainGrid({ now: at }));
-  const need = planNeedSpain(grid, at) ?? planNeedSpain(recordedSpain(at), at);
+  // A replay must only ever use its own day; a live round may fall back to the recording.
+  const need = planNeedSpain(grid, at) ?? (d.grid ? null : planNeedSpain(recordedSpain(at), at));
   if (!need) {
     say("No stressed hour: no flexibility needed.");
     return { id: null };
   }
-  const weather = await getWeather({ now: at, place: "barcelona" });
-  const win = { start: need.window.start, end: need.window.end, outdoorC: meanTemp(weather.hours, need.window.start, need.window.end) };
+  const outdoorC = d.outdoorC ?? meanTemp((await getWeather({ now: at, place: "barcelona" })).hours, need.window.start, need.window.end);
+  const win = { start: need.window.start, end: need.window.end, outdoorC };
   const hours = (win.end.getTime() - win.start.getTime()) / 3_600_000;
   const balance = (await read(s, operator.publicKey(), cfg.tokenId, "balance", [sc.address(operator.publicKey())])) as bigint;
   const budget = [need.capUnits, cfg.maxRoundUnits / UNITS_PER_CENT, balance / UNITS_PER_CENT].reduce((a, b) => (b < a ? b : a));
@@ -119,8 +124,8 @@ export async function runStellarRound(d: StellarRoundDeps): Promise<{ id: bigint
     return { label: w.agent, kW: w.kW, wh, price: pricePerKWh(w.priceUnits, wh), account: w.agent === device ? d.home! : cfg.agents[w.agent] };
   });
   const deposit = winners.reduce((sum, w) => sum + payout(w.price, w.wh, w.wh), 0n);
-  let id = BigInt(nowS);
-  if (recent.includes(id)) id += 1n;
+  let id = roundId(Math.floor(Date.now() / 1000), !!d.replay);
+  while (recent.includes(id)) id += 1n;
   const opened = await invoke(s, operator, cfg.contractId, "open", [sc.u64(id), sc.address(cfg.tokenId), sc.i128(deposit), sc.u64(BigInt(Math.floor(Date.now() / 1000) + 3600))]);
   say(`Operator deposited ${money(deposit)} (round ${id})  ${tx(opened.hash)}`);
   let lastLedger = opened.ledger;

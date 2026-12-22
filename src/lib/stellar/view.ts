@@ -3,6 +3,7 @@ import { StrKey, Keypair } from "@stellar/stellar-sdk";
 import { read, sc, server } from "./chain";
 import type { StellarConfig } from "./config";
 import { escrowReader, paidTo, type Round } from "./escrow";
+import { isReplay, openedAt } from "./limits";
 import { formatToken } from "./money";
 
 export const isWallet = (x: unknown): x is string => typeof x === "string" && StrKey.isValidContract(x);
@@ -10,6 +11,7 @@ export const isWallet = (x: unknown): x is string => typeof x === "string" && St
 export interface RoundRow {
   id: string;
   at: string;
+  replay: boolean;
   state: Round["state"];
   winners: { who: string; savedKWh: number; committedKWh: number; pricePerKWh: string; paid: string; unpaid: boolean }[];
 }
@@ -24,7 +26,8 @@ export interface StellarView {
 export function roundRow(r: Round, name: (account: string) => string): RoundRow {
   return {
     id: String(r.id),
-    at: new Date(Number(r.id) * 1000).toISOString(),
+    at: new Date(openedAt(r.id) * 1000).toISOString(),
+    replay: isReplay(r.id),
     state: r.state,
     winners: r.winners.map((w) => ({
       who: name(w.account),

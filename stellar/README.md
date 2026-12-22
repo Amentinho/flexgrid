@@ -11,6 +11,7 @@ the rest of the app settles on Hedera and is unchanged.
 | Screen | What it does |
 |---|---|
 | `/stellar` | Runs a round: grid need, agent bids, auction, winners recorded in the contract, simulated meter, verifier settles |
+| `/stellar/replay` | Replays one real Spanish peak day, morning and evening: **real grid data, simulated meters** |
 | `/stellar/home` | A phone screen: create a passkey wallet, get your own demo device, see the balance and payouts |
 
 The code is in `src/lib/stellar/`, `src/app/stellar/`, `src/app/api/stellar/` and `tests/stellar/`. Grid planning, the
@@ -28,6 +29,13 @@ auction and the device models are shared with the Hedera market.
 - **Limits:** at most 3 EURC per round, 120 s between rounds and 30 rounds a day for visitors. The admin token
   (`ADMIN_TOKEN`) is not limited.
 - **One server holds the operator and verifier keys** in this demo: separate roles, not separate parties.
+
+### The replay
+
+`data/fixtures/stellar-replay-day.json` holds one real day of the Spanish peninsular grid from Red Eléctrica's
+[REData API](https://www.ree.es/en/datos/apidata): spot price, demand and CO2. It keeps times of day, no date.
+`npm run stellar:replay-data -- <yyyy-mm-dd>` records another day. Devices, meters and the outdoor temperature are
+simulated or assumed. Replayed rounds are marked in their on-chain id, so they are labelled wherever they are listed.
 
 ### Set it up
 
@@ -74,7 +82,7 @@ This differs from the Hedera `FlexEscrow` (`../contracts/`): there is no bond an
 
 Current version (with device links and history), paying in testnet EURC:
 [`CDVQBJZRPNC4F3HNY43URBZFLEDFISZ4UI7E447SWIFKRTZG7GHPH2FR`](https://lab.stellar.org/r/testnet/contract/CDVQBJZRPNC4F3HNY43URBZFLEDFISZ4UI7E447SWIFKRTZG7GHPH2FR).
-No EURC round has run on it yet.
+Live and replayed rounds have settled on it in EURC.
 
 The first version, without device links or history, and the round run on it:
 

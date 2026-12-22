@@ -23,7 +23,8 @@
     "contract:build": "tsx scripts/contract-build.ts",
     "escrow:setup": "tsx scripts/escrow-contract-setup.ts",
     "stellar:setup": "tsx scripts/stellar-setup.ts",
-    "stellar:round": "tsx scripts/stellar-round.ts"
+    "stellar:round": "tsx scripts/stellar-round.ts",
+    "stellar:replay-data": "tsx scripts/stellar-replay-data.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",

@@ -4,8 +4,10 @@ import { access } from "../../src/lib/stellar/access";
 import { walletAddress } from "../../src/lib/stellar/address";
 import { ACCOUNT_WASM_HASH, WEBAUTHN_VERIFIER } from "../../src/lib/stellar/config";
 import { paidTo, parseRound } from "../../src/lib/stellar/escrow";
-import { roundAllowed } from "../../src/lib/stellar/limits";
+import { planNeedSpain } from "../../src/lib/agents/grid";
+import { isReplay, openedAt, roundAllowed, roundId } from "../../src/lib/stellar/limits";
 import { committedWh, formatToken, payout, pricePerKWh } from "../../src/lib/stellar/money";
+import { replayGrid } from "../../src/lib/stellar/replay";
 import { checkDeployment } from "../../src/lib/stellar/sponsor";
 
 describe("money", () => {
@@ -87,5 +89,23 @@ describe("sponsored wallet deployment", () => {
     expect(() => checkDeployment(payload({ signers: [passkey, passkey] }))).toThrow(/one passkey/);
     expect(() => checkDeployment(payload({ policies: xdr.ScVal.scvMap([new xdr.ScMapEntry({ key: new Address(WEBAUTHN_VERIFIER).toScVal(), val: xdr.ScVal.scvVoid() })]) }))).toThrow(/policies/);
     expect(() => checkDeployment({ func: "AAAA", auth: [] })).toThrow();
+  });
+});
+
+describe("replay of the recorded day", () => {
+  it("labels replayed rounds on chain and keeps the opening time", () => {
+    const id = roundId(1_000_000, true);
+    expect(isReplay(id)).toBe(true);
+    expect(openedAt(id)).toBe(1_000_000);
+    expect(isReplay(roundId(1_000_000, false))).toBe(false);
+    expect(roundAllowed([id], 1_000_010, { cooldownS: 120, roundsPerDay: 9 }).ok).toBe(false);
+  });
+  it("finds a morning and an evening peak in the real prices", () => {
+    for (const [from, to] of [[0, 12], [12, 24]]) {
+      const { data, at } = replayGrid(new Date(), from, to);
+      const need = planNeedSpain(data, at);
+      expect(need).not.toBeNull();
+      expect(need!.window.start.getTime()).toBeGreaterThanOrEqual(at.getTime());
+    }
   });
 });

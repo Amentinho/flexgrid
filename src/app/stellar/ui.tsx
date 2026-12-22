@@ -42,14 +42,14 @@ export const adminHeaders = (): Record<string, string> => {
   return token ? { "x-admin-token": token } : {};
 };
 
-export function RunRound({ home, onDone }: { home: string | null; onDone: () => void }) {
+export function RunRound({ home, onDone, replay }: { home: string | null; onDone: () => void; replay?: boolean }) {
   const [log, setLog] = useState("");
   const [running, setRunning] = useState(false);
   const run = async () => {
     setRunning(true);
     setLog("");
     try {
-      const res = await fetch("/api/stellar/round", { method: "POST", headers: { "Content-Type": "application/json", ...adminHeaders() }, body: JSON.stringify(home ? { home } : {}) });
+      const res = await fetch("/api/stellar/round", { method: "POST", headers: { "Content-Type": "application/json", ...adminHeaders() }, body: JSON.stringify({ ...(home ? { home } : {}), ...(replay ? { replay } : {}) }) });
       if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error ?? res.statusText);
       const reader = res.body.getReader();
       const dec = new TextDecoder();
@@ -64,7 +64,7 @@ export function RunRound({ home, onDone }: { home: string | null; onDone: () => 
   return (
     <div>
       <button className="primary" onClick={run} disabled={running}>
-        {running ? "Running (about a minute)…" : "Run a round"}
+        {running ? (replay ? "Replaying (about two minutes)…" : "Running (about a minute)…") : replay ? "Replay this day" : "Run a round"}
       </button>
       {log && (
         <pre className="log mono">
@@ -91,6 +91,7 @@ export function Rounds({ rounds, tokenCode, empty, only }: { rounds: RoundRow[];
         <div key={r.id} style={{ borderTop: "1px solid var(--grid)", padding: "8px 0" }}>
           <div className="row spread small">
             <span className="muted">{new Date(r.at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</span>
+            {r.replay && <span className="badge sim">Replay: real grid data, simulated meters</span>}
             <span className={`badge ${r.state === "Settled" ? "good" : ""}`}>{r.state}</span>
           </div>
           {r.winners.filter((w) => !only || w.who === only).map((w, i) => (

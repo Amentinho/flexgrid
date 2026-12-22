@@ -248,4 +248,4 @@ A separate, pay-per-kWh escrow in [`stellar/`](stellar/), used by the `/stellar`
 - [ ] A round in Circle's testnet EURC (needs a faucet request)
 - [x] `/stellar`: agents and auction record winners, the verifier settles
 - [x] `/stellar/home`: passkey smart account, one demo device per wallet (write-once link), payout history from contract storage
-- [ ] Replay of a real Spanish peak day (real grid data, simulated meters)
+- [x] `/stellar/replay`: a real Spanish peak day from Red Eléctrica (real grid data, simulated meters)
