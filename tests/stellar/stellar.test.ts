@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import { access } from "../../src/lib/stellar/access";
 import { walletAddress } from "../../src/lib/stellar/address";
 import { ACCOUNT_WASM_HASH, WEBAUTHN_VERIFIER } from "../../src/lib/stellar/config";
-import { paidTo, parseRound } from "../../src/lib/stellar/escrow";
+import { parseAccount, parseRound } from "../../src/lib/stellar/escrow";
 import { planNeedSpain } from "../../src/lib/agents/grid";
-import { isReplay, openedAt, roundAllowed, roundId } from "../../src/lib/stellar/limits";
+import { roundAllowed } from "../../src/lib/stellar/limits";
 import { committedWh, formatToken, payout, pricePerKWh } from "../../src/lib/stellar/money";
 import { replayGrid } from "../../src/lib/stellar/replay";
 import { checkDeployment } from "../../src/lib/stellar/sponsor";
@@ -25,21 +25,29 @@ describe("money", () => {
   });
 });
 
-describe("round from contract storage", () => {
-  it("reads state and amounts", () => {
-    const r = parseRound(7n, { token: "t", deposit: 900_000n, deadline: 1n, state: ["Settled"], winners: [{ account: "a", price_per_kwh: 300_000n, committed_wh: 3000n, saved_wh: 1500n, unpaid: 0n }] });
-    expect(r.state).toBe("Settled");
-    expect(paidTo(r.winners[0])).toBe(450_000n);
+describe("rounds and accounts from contract storage", () => {
+  const amounts = { saved_wh: 1500n, committed_wh: 3000n, price_per_kwh: 300_000n, paid: 450_000n, delivered: true };
+  it("drops the padding the contract adds to keep entries a fixed size", () => {
+    const winner = { account: "a", ...amounts };
+    const r = parseRound({ id: 7n, token: "t", deposit: 900_000n, opened_at: 5n, deadline: 9n, state: 1, replay: true, count: 1, winners: [winner, { ...winner, account: "padding" }] });
+    expect(r).toMatchObject({ state: "Settled", replay: true, winners: [{ account: "a", paid: 450_000n }] });
+    expect(r.winners).toHaveLength(1);
+  });
+  it("lists an account's receipts newest first", () => {
+    const receipt = (round: bigint) => ({ round, at: round, replay: false, ...amounts });
+    const a = parseAccount({ device: "ev", earned: 900_000n, receipts: [receipt(4n), receipt(0n), receipt(9n)] });
+    expect(a.receipts.map((x) => x.round)).toEqual([9n, 4n]);
   });
 });
 
 describe("open-demo limits", () => {
   const l = { cooldownS: 120, roundsPerDay: 2 };
-  it("applies the cooldown and the daily cap from the round ids", () => {
-    expect(roundAllowed([], 1000, l).ok).toBe(true);
-    expect(roundAllowed([950n], 1000, l)).toMatchObject({ ok: false, retryAfterS: 70 });
-    expect(roundAllowed([100n, 500n], 1000, l).ok).toBe(false);
-    expect(roundAllowed([100n, 500n], 100 + 86_400, l).ok).toBe(true);
+  const stats = (lastOpenedAt: number, today: number) => ({ day: BigInt(Math.floor(lastOpenedAt / 86_400)), today, lastOpenedAt: BigInt(lastOpenedAt) });
+  it("applies the cooldown and the daily cap", () => {
+    expect(roundAllowed(stats(0, 0), 1000, l).ok).toBe(true);
+    expect(roundAllowed(stats(950, 1), 1000, l)).toMatchObject({ ok: false, retryAfterS: 70 });
+    expect(roundAllowed(stats(500, 2), 1000, l).ok).toBe(false);
+    expect(roundAllowed(stats(500, 2), 500 + 86_400, l).ok).toBe(true);
   });
   it("is read-only in production unless opened or given the admin token", () => {
     const req = (token?: string) => ({ url: "https://example.org/x", headers: new Headers(token ? { "x-admin-token": token } : {}) });
@@ -93,13 +101,6 @@ describe("sponsored wallet deployment", () => {
 });
 
 describe("replay of the recorded day", () => {
-  it("labels replayed rounds on chain and keeps the opening time", () => {
-    const id = roundId(1_000_000, true);
-    expect(isReplay(id)).toBe(true);
-    expect(openedAt(id)).toBe(1_000_000);
-    expect(isReplay(roundId(1_000_000, false))).toBe(false);
-    expect(roundAllowed([id], 1_000_010, { cooldownS: 120, roundsPerDay: 9 }).ok).toBe(false);
-  });
   it("finds a morning and an evening peak in the real prices", () => {
     for (const [from, to] of [[0, 12], [12, 24]]) {
       const { data, at } = replayGrid(new Date(), from, to);

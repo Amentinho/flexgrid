@@ -17,11 +17,10 @@ the rest of the app settles on Hedera and is unchanged.
 The code is in `src/lib/stellar/`, `src/app/stellar/`, `src/app/api/stellar/` and `tests/stellar/`. Grid planning, the
 auction and the device models are shared with the Hedera market.
 
-- **Each household has its own demo device.** The link is written to contract storage once, by the request that creates
+- **Each household has its own demo device.** It is registered in contract storage once, by the request that creates
   the wallet, and nobody can change it, the operator included. One visitor cannot take over another's device.
-- **History does not depend on events.** Device links, each winner's last 30 round ids and the rounds themselves are
-  contract storage (entries are kept alive for 90 days from their last write; after that they are archived and can be
-  restored). RPC nodes drop events after about a week.
+- **History does not depend on events.** Each account keeps its last 3 payouts, and the contract keeps the last 12
+  rounds, all in contract storage. RPC nodes drop events after about a week.
 - **Wallet:** an OpenZeppelin smart account made with [Smart Account Kit](https://github.com/stellar/smart-account-kit),
   which is **unaudited**. The server pays its creation fee and accepts only that account code with one passkey.
   "I already have a wallet" derives the address from the passkey id; it is not a login, since balances are public.
@@ -35,7 +34,7 @@ auction and the device models are shared with the Hedera market.
 `data/fixtures/stellar-replay-day.json` holds one real day of the Spanish peninsular grid from Red Eléctrica's
 [REData API](https://www.ree.es/en/datos/apidata): spot price, demand and CO2. It keeps times of day, no date.
 `npm run stellar:replay-data -- <yyyy-mm-dd>` records another day. Devices, meters and the outdoor temperature are
-simulated or assumed. Replayed rounds are marked in their on-chain id, so they are labelled wherever they are listed.
+simulated or assumed. Replayed rounds are marked on chain, so they are labelled wherever they are listed.
 
 ### Set it up
 
@@ -55,16 +54,37 @@ one web address, so create wallets on the address you will demo from.
 
 | Call | Who authorises | Effect |
 |---|---|---|
-| `open(id, token, deposit, deadline)` | operator | Moves the deposit into the contract |
-| `record_winner(id, winner, price_per_kwh, committed_wh)` | operator | Stores the winner; the deposit must cover everyone in full |
-| `settle(id, [(winner, saved_wh), ...])` | verifier | Pays each winner and returns the remainder, once, up to the deadline |
+| `register(account, device)` | operator | Gives an account its demo device, once. Only registered accounts can win |
+| `open(token, deposit, deadline, replay, offers)` | operator | Stores the winners, moves the deposit in, returns the round id |
+| `settle(id, [saved_wh, ...])` | verifier | Pays each winner and returns the remainder, once, up to the deadline |
 | `refund(id)` | operator | Returns the deposit if no settlement arrived by the deadline |
-| `claim(id, account)` | anyone | Retries a payment that failed; it can only go to the account it is owed to |
-| `register_home(wallet, device)` | operator | Links a household wallet to a demo device, once |
-| `home_device`, `history`, `recent_rounds`, `get_round` | read only | What the screens show |
+| `claim(account, token)` | anyone | Retries payments that failed; they can only go to the account they are owed to |
+| `rounds`, `get_round`, `account`, `owed`, `stats`, `roles` | read only | What the screens show |
 
 Energy is in watt-hours and money in the token's smallest units. A payment is
-`price_per_kwh * min(saved_wh, committed_wh) / 1000`, rounded down. A round holds at most 10 winners.
+`price_per_kwh * min(saved_wh, committed_wh) / 1000`, rounded down. A round holds at most 4 winners.
+
+## Fees
+
+Nearly all of a transaction's fee is rent for the contract storage it adds; computation is a rounding error. So the
+contract keeps a fixed amount of storage:
+
+- rounds live in 12 slots that are reused, with a fixed size whatever the number of winners;
+- each account has one entry, created at full size;
+- entries are kept for 30 days from their last write (afterwards they are archived and can be restored).
+
+Measured on testnet with a trial deployment:
+
+| Transaction | Fee (XLM) |
+|---|---|
+| Register a household | 0.21 |
+| Open a round, filling a slot for the first time (first 12 rounds) | 0.27 |
+| Open a round, reusing a slot | 0.001 to 0.002 |
+| Settle | 0.002 to 0.003 |
+
+The contract's first round also paid 19.7 XLM to extend the contract code's lifetime; that recurs when fewer than 20
+days are left. **Rent moves a lot:** testnet charges more as its total storage grows, and the same transaction has
+varied more than a hundredfold within a day. Compare figures taken at the same time only.
 
 ## Trust model
 
@@ -80,11 +100,10 @@ This differs from the Hedera `FlexEscrow` (`../contracts/`): there is no bond an
 
 ## Testnet deployments
 
-Current version (with device links and history), paying in testnet EURC:
+The web app currently deployed from `main` runs an earlier version of this contract,
 [`CDVQBJZRPNC4F3HNY43URBZFLEDFISZ4UI7E447SWIFKRTZG7GHPH2FR`](https://lab.stellar.org/r/testnet/contract/CDVQBJZRPNC4F3HNY43URBZFLEDFISZ4UI7E447SWIFKRTZG7GHPH2FR).
-Live and replayed rounds have settled on it in EURC.
 
-The first version, without device links or history, and the round run on it:
+The first version and the round run on it:
 
 | What | Value |
 |---|---|
@@ -114,12 +133,7 @@ Needs Rust with the `wasm32v1-none` target and the [Stellar CLI](https://develop
 
 ```bash
 cargo test
-./scripts/testnet-round.sh
+stellar contract build   # then copy the .wasm from target/ into artifacts/, which `npm run stellar:setup` deploys
 ```
-
-The script creates testnet keys in the Stellar CLI's config folder (never in this repo), funds them with Friendbot,
-deploys and runs one round. `ASSET=EURC:GB3Q6QDZYTHWT7E5PVS3W7FUT5GVAFC5KSZFFLPU25GO7VTC3NM2ZTVO` uses Circle's testnet
-EURC instead (first get some for the operator from [faucet.circle.com](https://faucet.circle.com)), and
-`CONTRACT=C...` reuses a deployed contract.
 
 Tested with Stellar CLI 30.1.0 and `soroban-sdk` 30.1.0.

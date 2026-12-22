@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, stellar]
   pull_request:
 
 jobs:
@@ -19,3 +19,16 @@ jobs:
         run: npx tsc --noEmit -p .
       - name: Unit tests (auction, guardrails, HCS encoding, ENS records, escrow contract in an EVM, dashboard)
         run: npm test
+
+  contract:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: stellar
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test

@@ -1,19 +1,20 @@
 //! FlexEscrow: pay-per-kWh escrow for demand flexibility.
 //!
-//! For each round the operator deposits a token (EURC or a test token) and records
-//! the winners with their price per kWh and committed energy. A separate verifier
-//! authorises the energy each winner saved (from a SIMULATED meter in this project),
-//! and the contract pays `kWh x price` and returns the rest to the operator.
+//! For each round the operator deposits a token (EURC or a test token) and names the
+//! winners with their price per kWh and committed energy. A separate verifier reports
+//! the energy each winner saved (from a SIMULATED meter in this project), and the
+//! contract pays `kWh x price` and returns the rest to the operator.
 //!
 //! Units: energy in watt-hours, money in the token's smallest units.
 //!
-//! Device links and round indexes are kept in contract storage, so they can be read
-//! long after RPC nodes have dropped the events.
+//! Storage is laid out for rent, which is nearly the whole cost of a transaction:
+//! - rounds live in `SLOTS` entries that are reused, so old rounds are overwritten;
+//! - each account has one entry with its device and its last `RECEIPTS` payouts;
+//! - both are padded to their full size when first written, so later writes never grow them.
 //!
 //! What each key can do:
-//! - operator: fund a round, record winners, take the deposit back after the deadline
-//!   if the verifier never settled, and link a household wallet to a demo device
-//!   (once: a link can never be changed).
+//! - operator: register an account's device (once, never changed), open a round, and
+//!   take the deposit back after the deadline if the verifier never settled.
 //! - verifier: report the saved energy, once, up to the deadline. It cannot choose
 //!   where money goes, and nobody is paid for more than they committed.
 #![no_std]
@@ -23,72 +24,125 @@ use soroban_sdk::{
     Address, Env, Symbol, Vec,
 };
 
-/// Keeps one settlement within a transaction's resource limits.
-pub const MAX_WINNERS: u32 = 10;
-/// Round ids kept per winner and for the contract as a whole (oldest dropped first).
-pub const MAX_INDEX: u32 = 30;
+/// Rounds kept. Round `id` is stored in slot `id % SLOTS`.
+pub const SLOTS: u64 = 12;
+/// Winners per round.
+pub const MAX_WINNERS: u32 = 4;
+/// Payouts kept per account.
+pub const RECEIPTS: u32 = 3;
 
 const DAY_LEDGERS: u32 = 17_280;
-const TTL_THRESHOLD: u32 = 30 * DAY_LEDGERS;
-const TTL_EXTEND: u32 = 90 * DAY_LEDGERS;
+const TTL_THRESHOLD: u32 = 20 * DAY_LEDGERS;
+const TTL_EXTEND: u32 = 30 * DAY_LEDGERS;
+const SECONDS_PER_DAY: u64 = 86_400;
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum Error {
     SameRoles = 1,
-    RoundExists = 2,
-    NoSuchRound = 3,
-    NotOpen = 4,
-    InvalidAmount = 5,
-    BadDeadline = 6,
-    TooManyWinners = 7,
-    DuplicateWinner = 8,
-    Underfunded = 9,
-    CannotReceive = 10,
-    ReadingsMismatch = 11,
-    DeadlinePassed = 12,
-    DeadlineNotReached = 13,
-    NothingToClaim = 14,
-    Overflow = 15,
-    HomeExists = 16,
+    AlreadyRegistered = 2,
+    NotRegistered = 3,
+    NoSuchRound = 4,
+    NotOpen = 5,
+    InvalidAmount = 6,
+    BadDeadline = 7,
+    WinnerCount = 8,
+    DuplicateWinner = 9,
+    Underfunded = 10,
+    CannotReceive = 11,
+    ReadingsMismatch = 12,
+    DeadlinePassed = 13,
+    DeadlineNotReached = 14,
+    NothingToClaim = 15,
+    Overflow = 16,
+    SlotBusy = 17,
 }
 
 #[contracttype]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u32)]
 pub enum State {
-    Open,
-    Settled,
-    Refunded,
+    Open = 0,
+    Settled = 1,
+    Refunded = 2,
+}
+
+/// A winning bid, as given to `open`.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Offer {
+    pub account: Address,
+    /// Token units paid per kWh saved.
+    pub price_per_kwh: i128,
+    /// Most energy this winner can be paid for.
+    pub committed_wh: u64,
 }
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Winner {
     pub account: Address,
-    /// Token units paid per kWh saved.
     pub price_per_kwh: i128,
-    /// Most energy this winner can be paid for.
     pub committed_wh: u64,
     /// Energy the verifier reported.
     pub saved_wh: u64,
-    /// Payment that could not be delivered at settlement and waits for `claim`.
-    pub unpaid: i128,
+    pub paid: i128,
+    /// False when the transfer failed and the amount is owed (see `claim`).
+    pub delivered: bool,
 }
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Round {
+    pub id: u64,
     pub token: Address,
     pub deposit: i128,
-    /// Sum of every winner's maximum payment; never above `deposit`.
-    pub reserved: i128,
+    pub opened_at: u64,
     /// Unix seconds. Settle up to and including it; refund only after it.
     pub deadline: u64,
     pub state: State,
+    /// Run on recorded grid data rather than the live feed.
+    pub replay: bool,
+    /// How many of `winners` are real; the rest is padding.
+    pub count: u32,
     pub winners: Vec<Winner>,
-    /// Remainder that could not be returned to the operator at settlement.
-    pub unreturned: i128,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Receipt {
+    /// 0 for an empty entry.
+    pub round: u64,
+    pub saved_wh: u64,
+    pub committed_wh: u64,
+    pub price_per_kwh: i128,
+    pub paid: i128,
+    pub delivered: bool,
+    pub replay: bool,
+    pub at: u64,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Account {
+    pub device: Symbol,
+    /// Payouts ever recorded; receipt `n` is at `n % RECEIPTS`.
+    pub payouts: u32,
+    /// Total delivered to this account, in the units of the tokens used.
+    pub earned: i128,
+    pub receipts: Vec<Receipt>,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Stats {
+    /// Id the next round will get. Ids start at 1.
+    pub next: u64,
+    /// Unix day of the last round, and how many rounds that day had.
+    pub day: u64,
+    pub today: u32,
+    pub last_opened_at: u64,
 }
 
 #[contracttype]
@@ -96,32 +150,18 @@ pub struct Round {
 enum Key {
     Operator,
     Verifier,
-    Round(u64),
-    /// The demo device a household wallet owns. Written once.
-    Home(Address),
-    /// Rounds in which an account was recorded as a winner.
-    History(Address),
-    /// Rounds opened on this contract.
-    Recent,
+    Stats,
+    Slot(u64),
+    Account(Address),
+    /// (account, token): a payment that could not be delivered.
+    Owed(Address, Address),
 }
 
 #[contractevent]
 pub struct Opened {
     #[topic]
     pub round: u64,
-    pub token: Address,
     pub deposit: i128,
-    pub deadline: u64,
-}
-
-#[contractevent]
-pub struct WinnerRecorded {
-    #[topic]
-    pub round: u64,
-    #[topic]
-    pub winner: Address,
-    pub price_per_kwh: i128,
-    pub committed_wh: u64,
 }
 
 #[contractevent]
@@ -132,16 +172,7 @@ pub struct Paid {
     pub winner: Address,
     pub saved_wh: u64,
     pub amount: i128,
-    /// False when the transfer failed and the amount waits for `claim`.
     pub delivered: bool,
-}
-
-#[contractevent]
-pub struct Settled {
-    #[topic]
-    pub round: u64,
-    pub paid: i128,
-    pub returned: i128,
 }
 
 #[contractevent]
@@ -151,36 +182,15 @@ pub struct Refunded {
     pub amount: i128,
 }
 
-#[contractevent]
-pub struct Claimed {
-    #[topic]
-    pub round: u64,
-    #[topic]
-    pub account: Address,
-    pub amount: i128,
-}
-
 fn keep(env: &Env, key: &Key) {
     env.storage()
         .persistent()
         .extend_ttl(key, TTL_THRESHOLD, TTL_EXTEND);
 }
 
-fn index(env: &Env, key: &Key) -> Vec<u64> {
-    env.storage()
-        .persistent()
-        .get(key)
-        .unwrap_or_else(|| Vec::new(env))
-}
-
-fn append(env: &Env, key: Key, id: u64) {
-    let mut ids = index(env, &key);
-    if ids.len() >= MAX_INDEX {
-        ids.pop_front();
-    }
-    ids.push_back(id);
-    env.storage().persistent().set(&key, &ids);
-    keep(env, &key);
+fn put<V: soroban_sdk::IntoVal<Env, soroban_sdk::Val>>(env: &Env, key: &Key, value: &V) {
+    env.storage().persistent().set(key, value);
+    keep(env, key);
 }
 
 /// `price_per_kwh * wh / 1000`, rounded down.
@@ -196,34 +206,37 @@ fn address(env: &Env, key: Key) -> Address {
     env.storage().instance().get(&key).unwrap()
 }
 
+fn stats(env: &Env) -> Stats {
+    env.storage().instance().get(&Key::Stats).unwrap()
+}
+
 fn load(env: &Env, id: u64) -> Result<Round, Error> {
-    env.storage()
-        .persistent()
-        .get(&Key::Round(id))
-        .ok_or(Error::NoSuchRound)
+    let round: Option<Round> = env.storage().persistent().get(&Key::Slot(id % SLOTS));
+    round.filter(|r| r.id == id).ok_or(Error::NoSuchRound)
 }
 
-fn save(env: &Env, id: u64, round: &Round) {
-    let key = Key::Round(id);
-    env.storage().persistent().set(&key, round);
-    env.storage()
-        .persistent()
-        .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
-    env.storage()
-        .instance()
-        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND);
+fn save(env: &Env, round: &Round) {
+    put(env, &Key::Slot(round.id % SLOTS), round);
 }
 
-/// Sends from the contract; false if the token refused (e.g. trustline removed or frozen).
-fn try_pay(env: &Env, token: &Address, to: &Address, amount: i128) -> bool {
-    matches!(
-        token::TokenClient::new(env, token).try_transfer(
-            &env.current_contract_address(),
-            to,
-            &amount
-        ),
-        Ok(Ok(()))
-    )
+/// Sends from the contract. If the token refuses (e.g. trustline removed or frozen) the
+/// amount is recorded as owed instead, and false is returned.
+fn pay(env: &Env, token: &Address, to: &Address, amount: i128) -> bool {
+    if amount == 0 {
+        return true;
+    }
+    let sent = token::TokenClient::new(env, token).try_transfer(
+        &env.current_contract_address(),
+        to,
+        &amount,
+    );
+    if matches!(sent, Ok(Ok(()))) {
+        return true;
+    }
+    let key = Key::Owed(to.clone(), token.clone());
+    let owed: i128 = env.storage().persistent().get(&key).unwrap_or(0);
+    put(env, &key, &(owed + amount));
+    false
 }
 
 #[contract]
@@ -237,161 +250,231 @@ impl FlexEscrow {
         }
         env.storage().instance().set(&Key::Operator, &operator);
         env.storage().instance().set(&Key::Verifier, &verifier);
+        env.storage().instance().set(
+            &Key::Stats,
+            &Stats {
+                next: 1,
+                day: 0,
+                today: 0,
+                last_opened_at: 0,
+            },
+        );
     }
 
-    /// Operator: create a round and move `deposit` of `token` into the contract.
+    /// Operator: give an account its demo device. Permanent, so nobody can move a
+    /// household's device afterwards, the operator included.
+    pub fn register(env: Env, account: Address, device: Symbol) -> Result<(), Error> {
+        address(&env, Key::Operator).require_auth();
+        let key = Key::Account(account);
+        if env.storage().persistent().has(&key) {
+            return Err(Error::AlreadyRegistered);
+        }
+        let empty = Receipt {
+            round: 0,
+            saved_wh: 0,
+            committed_wh: 0,
+            price_per_kwh: 0,
+            paid: 0,
+            delivered: false,
+            replay: false,
+            at: 0,
+        };
+        let mut receipts = Vec::new(&env);
+        for _ in 0..RECEIPTS {
+            receipts.push_back(empty.clone());
+        }
+        put(
+            &env,
+            &key,
+            &Account {
+                device,
+                payouts: 0,
+                earned: 0,
+                receipts,
+            },
+        );
+        Ok(())
+    }
+
+    /// Operator: open a round with its winners and move `deposit` of `token` into the
+    /// contract. The deposit must cover every winner in full. Returns the round id.
     pub fn open(
         env: Env,
-        id: u64,
         token: Address,
         deposit: i128,
         deadline: u64,
-    ) -> Result<(), Error> {
+        replay: bool,
+        offers: Vec<Offer>,
+    ) -> Result<u64, Error> {
         let operator = address(&env, Key::Operator);
         operator.require_auth();
-        if env.storage().persistent().has(&Key::Round(id)) {
-            return Err(Error::RoundExists);
-        }
+        let now = env.ledger().timestamp();
         if deposit <= 0 {
             return Err(Error::InvalidAmount);
         }
-        if deadline <= env.ledger().timestamp() {
+        if deadline <= now {
             return Err(Error::BadDeadline);
         }
-        let round = Round {
-            token: token.clone(),
-            deposit,
-            reserved: 0,
-            deadline,
-            state: State::Open,
-            winners: Vec::new(&env),
-            unreturned: 0,
-        };
-        save(&env, id, &round);
-        append(&env, Key::Recent, id);
-        token::TokenClient::new(&env, &token).transfer(
-            &operator,
-            env.current_contract_address(),
-            &deposit,
-        );
-        Opened {
-            round: id,
-            token,
-            deposit,
-            deadline,
+        let count = offers.len();
+        if count == 0 || count > MAX_WINNERS {
+            return Err(Error::WinnerCount);
         }
-        .publish(&env);
-        Ok(())
-    }
-
-    /// Operator: record a winner. The deposit must cover every winner in full.
-    pub fn record_winner(
-        env: Env,
-        id: u64,
-        winner: Address,
-        price_per_kwh: i128,
-        committed_wh: u64,
-    ) -> Result<(), Error> {
-        address(&env, Key::Operator).require_auth();
-        let mut round = load(&env, id)?;
-        if round.state != State::Open {
-            return Err(Error::NotOpen);
+        let client = token::TokenClient::new(&env, &token);
+        let mut winners: Vec<Winner> = Vec::new(&env);
+        let mut reserved: i128 = 0;
+        for o in offers.iter() {
+            if o.price_per_kwh <= 0 || o.committed_wh == 0 {
+                return Err(Error::InvalidAmount);
+            }
+            if winners.iter().any(|w| w.account == o.account) {
+                return Err(Error::DuplicateWinner);
+            }
+            if !env
+                .storage()
+                .persistent()
+                .has(&Key::Account(o.account.clone()))
+            {
+                return Err(Error::NotRegistered);
+            }
+            reserved = reserved
+                .checked_add(amount_for(&env, o.price_per_kwh, o.committed_wh))
+                .ok_or(Error::Overflow)?;
+            // A classic account without a trustline has no balance to read: catch it now, not at payout.
+            if client.try_balance(&o.account).is_err() {
+                return Err(Error::CannotReceive);
+            }
+            winners.push_back(Winner {
+                account: o.account,
+                price_per_kwh: o.price_per_kwh,
+                committed_wh: o.committed_wh,
+                saved_wh: 0,
+                paid: 0,
+                delivered: false,
+            });
         }
-        if env.ledger().timestamp() > round.deadline {
-            return Err(Error::DeadlinePassed);
-        }
-        if price_per_kwh <= 0 || committed_wh == 0 {
-            return Err(Error::InvalidAmount);
-        }
-        if round.winners.len() >= MAX_WINNERS {
-            return Err(Error::TooManyWinners);
-        }
-        if round.winners.iter().any(|w| w.account == winner) {
-            return Err(Error::DuplicateWinner);
-        }
-        let most = amount_for(&env, price_per_kwh, committed_wh);
-        let reserved = round.reserved.checked_add(most).ok_or(Error::Overflow)?;
-        if reserved > round.deposit {
+        if reserved > deposit {
             return Err(Error::Underfunded);
         }
-        // A classic account without a trustline has no balance to read: catch it now, not at payout.
-        if token::TokenClient::new(&env, &round.token)
-            .try_balance(&winner)
-            .is_err()
-        {
-            return Err(Error::CannotReceive);
+        while winners.len() < MAX_WINNERS {
+            winners.push_back(Winner {
+                account: env.current_contract_address(),
+                price_per_kwh: 0,
+                committed_wh: 0,
+                saved_wh: 0,
+                paid: 0,
+                delivered: false,
+            });
         }
-        round.reserved = reserved;
-        round.winners.push_back(Winner {
-            account: winner.clone(),
-            price_per_kwh,
-            committed_wh,
-            saved_wh: 0,
-            unpaid: 0,
-        });
-        save(&env, id, &round);
-        append(&env, Key::History(winner.clone()), id);
-        WinnerRecorded {
-            round: id,
-            winner,
-            price_per_kwh,
-            committed_wh,
+
+        let mut s = stats(&env);
+        let id = s.next;
+        // The slot's previous round must not hold money any more.
+        let previous: Option<Round> = env.storage().persistent().get(&Key::Slot(id % SLOTS));
+        if let Some(old) = previous.filter(|r| r.state == State::Open) {
+            if now <= old.deadline {
+                return Err(Error::SlotBusy);
+            }
+            pay(&env, &old.token, &operator, old.deposit);
+            Refunded {
+                round: old.id,
+                amount: old.deposit,
+            }
+            .publish(&env);
         }
-        .publish(&env);
-        Ok(())
+
+        let day = now / SECONDS_PER_DAY;
+        s.today = if s.day == day { s.today + 1 } else { 1 };
+        s.day = day;
+        s.next = id + 1;
+        s.last_opened_at = now;
+        env.storage().instance().set(&Key::Stats, &s);
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, TTL_EXTEND);
+
+        save(
+            &env,
+            &Round {
+                id,
+                token,
+                deposit,
+                opened_at: now,
+                deadline,
+                state: State::Open,
+                replay,
+                count,
+                winners,
+            },
+        );
+        client.transfer(&operator, env.current_contract_address(), &deposit);
+        Opened { round: id, deposit }.publish(&env);
+        Ok(id)
     }
 
-    /// Verifier: report the energy each winner saved, in the order they were recorded.
+    /// Verifier: report the energy each winner saved, in the round's winner order.
     /// The verifier's authorisation covers these exact figures.
-    pub fn settle(env: Env, id: u64, saved: Vec<(Address, u64)>) -> Result<(), Error> {
+    pub fn settle(env: Env, id: u64, saved: Vec<u64>) -> Result<(), Error> {
         address(&env, Key::Verifier).require_auth();
         let mut round = load(&env, id)?;
         if round.state != State::Open {
             return Err(Error::NotOpen);
         }
-        if env.ledger().timestamp() > round.deadline {
+        let now = env.ledger().timestamp();
+        if now > round.deadline {
             return Err(Error::DeadlinePassed);
         }
-        if round.winners.is_empty() || saved.len() != round.winners.len() {
+        if saved.len() != round.count {
             return Err(Error::ReadingsMismatch);
         }
         let mut total: i128 = 0;
-        let mut winners = Vec::new(&env);
-        for (mut w, (account, wh)) in round.winners.iter().zip(saved.iter()) {
-            if w.account != account {
-                return Err(Error::ReadingsMismatch);
-            }
+        for (i, wh) in saved.iter().enumerate() {
+            let i = i as u32;
+            let mut w = round.winners.get_unchecked(i);
             let amount = amount_for(&env, w.price_per_kwh, wh.min(w.committed_wh));
             total += amount;
             w.saved_wh = wh;
-            let delivered = amount == 0 || try_pay(&env, &round.token, &account, amount);
-            if !delivered {
-                w.unpaid = amount;
+            w.paid = amount;
+            w.delivered = pay(&env, &round.token, &w.account, amount);
+
+            let key = Key::Account(w.account.clone());
+            let mut a: Account = env.storage().persistent().get(&key).unwrap();
+            a.receipts.set(
+                a.payouts % RECEIPTS,
+                Receipt {
+                    round: id,
+                    saved_wh: wh,
+                    committed_wh: w.committed_wh,
+                    price_per_kwh: w.price_per_kwh,
+                    paid: amount,
+                    delivered: w.delivered,
+                    replay: round.replay,
+                    at: now,
+                },
+            );
+            a.payouts += 1;
+            if w.delivered {
+                a.earned += amount;
             }
+            put(&env, &key, &a);
+
             Paid {
                 round: id,
-                winner: account,
+                winner: w.account.clone(),
                 saved_wh: wh,
                 amount,
-                delivered,
+                delivered: w.delivered,
             }
             .publish(&env);
-            winners.push_back(w);
+            round.winners.set(i, w);
         }
-        let rest = round.deposit - total;
-        let operator = address(&env, Key::Operator);
-        if rest > 0 && !try_pay(&env, &round.token, &operator, rest) {
-            round.unreturned = rest;
-        }
-        round.winners = winners;
+        pay(
+            &env,
+            &round.token,
+            &address(&env, Key::Operator),
+            round.deposit - total,
+        );
         round.state = State::Settled;
-        save(&env, id, &round);
-        Settled {
-            round: id,
-            paid: total,
-            returned: rest,
-        }
-        .publish(&env);
+        save(&env, &round);
         Ok(())
     }
 
@@ -407,12 +490,8 @@ impl FlexEscrow {
             return Err(Error::DeadlineNotReached);
         }
         round.state = State::Refunded;
-        save(&env, id, &round);
-        token::TokenClient::new(&env, &round.token).transfer(
-            &env.current_contract_address(),
-            &operator,
-            &round.deposit,
-        );
+        save(&env, &round);
+        pay(&env, &round.token, &operator, round.deposit);
         Refunded {
             round: id,
             amount: round.deposit,
@@ -421,70 +500,54 @@ impl FlexEscrow {
         Ok(())
     }
 
-    /// Retry a payment that failed at settlement. Anyone may call it: the money can
-    /// only go to the account it is owed to.
-    pub fn claim(env: Env, id: u64, account: Address) -> Result<i128, Error> {
-        let mut round = load(&env, id)?;
-        let mut amount: i128 = 0;
-        for i in 0..round.winners.len() {
-            let mut w = round.winners.get_unchecked(i);
-            if w.account == account && w.unpaid > 0 {
-                amount += w.unpaid;
-                w.unpaid = 0;
-                round.winners.set(i, w);
-            }
-        }
-        if round.unreturned > 0 && account == address(&env, Key::Operator) {
-            amount += round.unreturned;
-            round.unreturned = 0;
-        }
+    /// Retry a payment that failed. Anyone may call it: the money can only go to the
+    /// account it is owed to.
+    pub fn claim(env: Env, account: Address, token: Address) -> Result<i128, Error> {
+        let key = Key::Owed(account.clone(), token.clone());
+        let amount: i128 = env.storage().persistent().get(&key).unwrap_or(0);
         if amount == 0 {
             return Err(Error::NothingToClaim);
         }
-        save(&env, id, &round);
-        token::TokenClient::new(&env, &round.token).transfer(
+        env.storage().persistent().remove(&key);
+        token::TokenClient::new(&env, &token).transfer(
             &env.current_contract_address(),
             &account,
             &amount,
         );
-        Claimed {
-            round: id,
-            account,
-            amount,
-        }
-        .publish(&env);
         Ok(amount)
     }
 
-    /// Operator: link a household wallet to its demo device. A link is permanent, so
-    /// nobody can move a household's device afterwards, the operator included.
-    pub fn register_home(env: Env, home: Address, device: Symbol) -> Result<(), Error> {
-        address(&env, Key::Operator).require_auth();
-        let key = Key::Home(home);
-        if env.storage().persistent().has(&key) {
-            return Err(Error::HomeExists);
-        }
-        env.storage().persistent().set(&key, &device);
-        keep(&env, &key);
-        Ok(())
+    pub fn owed(env: Env, account: Address, token: Address) -> i128 {
+        env.storage()
+            .persistent()
+            .get(&Key::Owed(account, token))
+            .unwrap_or(0)
     }
 
-    pub fn home_device(env: Env, home: Address) -> Option<Symbol> {
-        env.storage().persistent().get(&Key::Home(home))
-    }
-
-    /// The latest rounds in which `account` was recorded, oldest first.
-    pub fn history(env: Env, account: Address) -> Vec<u64> {
-        index(&env, &Key::History(account))
-    }
-
-    /// The latest rounds opened on this contract, oldest first.
-    pub fn recent_rounds(env: Env) -> Vec<u64> {
-        index(&env, &Key::Recent)
+    pub fn account(env: Env, account: Address) -> Option<Account> {
+        env.storage().persistent().get(&Key::Account(account))
     }
 
     pub fn get_round(env: Env, id: u64) -> Result<Round, Error> {
         load(&env, id)
+    }
+
+    /// Every round still stored, newest first.
+    pub fn rounds(env: Env) -> Vec<Round> {
+        let next = stats(&env).next;
+        let mut out = Vec::new(&env);
+        let mut id = next - 1;
+        while id > 0 && id + SLOTS >= next {
+            if let Ok(r) = load(&env, id) {
+                out.push_back(r);
+            }
+            id -= 1;
+        }
+        out
+    }
+
+    pub fn stats(env: Env) -> Stats {
+        stats(&env)
     }
 
     pub fn roles(env: Env) -> (Address, Address) {
