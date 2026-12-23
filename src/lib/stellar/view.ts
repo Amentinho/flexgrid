@@ -1,7 +1,7 @@
 /** What the Stellar screens show, read from contract storage and token balances. Amounts are strings. */
-import { StrKey, Keypair } from "@stellar/stellar-sdk";
+import { StrKey } from "@stellar/stellar-sdk";
 import { read, sc, server } from "./chain";
-import type { StellarConfig } from "./config";
+import type { StellarPublic } from "./config";
 import { escrowReader, type Receipt, type Round, type Winner } from "./escrow";
 import { formatToken } from "./money";
 
@@ -18,6 +18,8 @@ export interface RoundRow {
 export interface StellarView {
   contractId: string;
   tokenCode: string;
+  /** False for a copy without keys. */
+  canRun: boolean;
   rounds: RoundRow[];
   home?: { wallet: string; device: string | null; balance: string; earned: string; history: RoundRow[] };
 }
@@ -42,14 +44,14 @@ const receiptRow =
   (account: string) =>
   (x: Receipt): RoundRow => ({ id: String(x.round), at: iso(x.at), replay: x.replay, state: "Settled", winners: [winnerRow(account, "your home", x)] });
 
-export async function stellarView(cfg: StellarConfig, wallet?: string): Promise<StellarView> {
+export async function stellarView(cfg: StellarPublic, wallet?: string): Promise<StellarView> {
   const s = server(cfg.rpcUrl);
-  const source = Keypair.fromSecret(cfg.operatorKey).publicKey();
+  const source = cfg.operator;
   const escrow = escrowReader(s, source, cfg.contractId);
   const agents = Object.fromEntries(Object.entries(cfg.agents).map(([label, a]) => [a, label]));
   const name = (a: string) => (a === wallet ? "your home" : (agents[a] ?? "a household wallet"));
 
-  const view: StellarView = { contractId: cfg.contractId, tokenCode: cfg.tokenCode, rounds: (await escrow.rounds()).slice(0, 6).map((r) => roundRow(r, name)) };
+  const view: StellarView = { contractId: cfg.contractId, tokenCode: cfg.tokenCode, canRun: cfg.canRun, rounds: (await escrow.rounds()).slice(0, 6).map((r) => roundRow(r, name)) };
   if (wallet) {
     const [account, balance] = await Promise.all([escrow.account(wallet), read(s, source, cfg.tokenId, "balance", [sc.address(wallet)]) as Promise<bigint>]);
     view.home = {

@@ -6,6 +6,9 @@ import { ACCOUNT_WASM_HASH, WEBAUTHN_VERIFIER } from "../../src/lib/stellar/conf
 import { parseAccount, parseRound } from "../../src/lib/stellar/escrow";
 import { planNeedSpain } from "../../src/lib/agents/grid";
 import { readiness, tell } from "../../src/lib/stellar/demo";
+import { summarise } from "../../src/lib/stellar/buyer";
+import { DEPLOYMENT, loadStellarPublic } from "../../src/lib/stellar/config";
+import { explainLoss } from "../../src/lib/stellar/explain";
 import { roundAllowed } from "../../src/lib/stellar/limits";
 import { findSettlement, receiptFrom } from "../../src/lib/stellar/receipt";
 import { meterKey, meterPublicKey, readingMessage, signReading, verifyReading } from "../../src/lib/stellar/meter";
@@ -157,5 +160,40 @@ describe("judge demo", () => {
     expect(tell({ type: "auction", winners: ["boiler"] })?.title).toBe("Marta's offer was not needed");
     expect(tell({ type: "paid", payouts: [{ device: "ev", amount: "0.4351" }], token: "EURC", hash: "h" })?.title).toBe("Marta earns 0.4351 EURC");
     expect(tell({ type: "metered", device: "workshop", normalWh: 1n, usedWh: 0n, cause: "x" })).toBeNull();
+  });
+});
+
+describe("read-only copy", () => {
+  it("falls back to the deployment's public addresses without keys", () => {
+    const pub = loadStellarPublic({ STELLAR_CONTRACT_ID: "" } as unknown as NodeJS.ProcessEnv);
+    expect(pub).toMatchObject({ canRun: false, contractId: DEPLOYMENT.contractId, operator: DEPLOYMENT.operator, agents: DEPLOYMENT.agents });
+  });
+});
+
+describe("why a household lost", () => {
+  const money = (u: bigint) => `${Number(u) / 1e7} EURC`;
+  const need = { kW: 12, capUnits: 49n };
+  const ev = { agent: "ev", kW: 11, priceUnits: 44n };
+  const boiler = { agent: "boiler", kW: 3, priceUnits: 9n };
+  const award = (status: "filled" | "partially-filled") => ({ winners: [ev], coveredKW: 11, totalUnits: 44n, status, rejected: [] });
+  it("names the budget, the winners and its own offer", () => {
+    const text = explainLoss("boiler", need, [ev, boiler], award("partially-filled"), money);
+    expect(text).toContain("it offered 3 kW for 0.09 EURC");
+    expect(text).toContain("budget of 0.49 EURC");
+    expect(text).toContain("ev (11 kW for 0.44 EURC)");
+  });
+  it("says when the need was covered more cheaply, or when it made no offer", () => {
+    expect(explainLoss("boiler", need, [ev, boiler], award("filled"), money)).toContain("more cheaply");
+    expect(explainLoss("boiler", need, [ev], award("filled"), money)).toContain("made no offer");
+  });
+});
+
+describe("buyer view", () => {
+  const winner = (account: string, savedWh: bigint, paid: bigint) => ({ account, pricePerKWh: 400_000n, committedWh: savedWh, savedWh, paid, delivered: true });
+  const round = (id: bigint, state: "Open" | "Settled", winners: ReturnType<typeof winner>[]) => ({ id, token: "T", deposit: 0n, openedAt: 1n, deadline: 2n, state, replay: false, winners });
+  it("totals settled rounds, hides accounts and links only stored receipts", () => {
+    const v = summarise([round(1n, "Settled", [winner("GA", 10_000n, 4_000_000n)]), round(2n, "Settled", [winner("GA", 10_000n, 4_000_000n), winner("GB", 5_000n, 3_000_000n)]), round(3n, "Open", [winner("GB", 0n, 0n)])], new Set(["GA/2"]), "C", "EURC");
+    expect(v).toMatchObject({ rounds: 2, savedKWh: 25, paid: "1.1000", perKWh: "0.0440", fromRound: "1", toRound: "2" });
+    expect(v.rows.map((r) => [r.round, r.who, r.receipt !== null])).toEqual([["2", "Participant 1", true], ["2", "Participant 2", false], ["1", "Participant 1", false]]);
   });
 });

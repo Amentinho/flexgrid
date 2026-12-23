@@ -14,6 +14,77 @@ household gets a receipt anyone can re-check.
 > on testnet. Testnet EURC has no value. **The meters are SIMULATED, and the demo server holds their keys.** Grid prices
 > are public Red Eléctrica data, live or a recorded day, and each screen says which.
 
+## How to run
+
+Needs Node 22.12 or newer. Nothing else, and no keys, to look around:
+
+```bash
+git clone --branch stellar https://github.com/Amentinho/flexgrid && cd flexgrid
+```
+
+```bash
+npm run demo
+```
+
+`npm run demo` installs the dependencies if needed and starts the app at `http://localhost:3000`. **Without keys it is
+read-only**: the market, the buyer view and the receipts show the deployed contract's real testnet data, and the
+buttons that send transactions are disabled.
+
+To run rounds yourself, make your own testnet copy (new keys funded by Friendbot, your own contract, a test token, so
+no faucet is needed), then start the demo again:
+
+```bash
+cp .env.example .env && npm run stellar:setup -- --test-token
+```
+
+Tests: `npm test` and `npm run typecheck` for the app; `cargo test` in `stellar/` for the contract (needs Rust).
+
+### Environment variables
+
+All are optional. [`.env.example`](.env.example) lists them with a line each; `npm run stellar:setup` writes the first
+two groups.
+
+| Variable | What it is |
+| --- | --- |
+| `STELLAR_OPERATOR_KEY`, `STELLAR_VERIFIER_KEY`, `STELLAR_SPONSOR_KEY`, `STELLAR_METER_SECRET` | Secrets needed to run rounds and create wallets |
+| `STELLAR_CONTRACT_ID`, `STELLAR_AGENT_EV`, `_HEATPUMP`, `_BOILER`, `_WORKSHOP` | Public ids; empty means the deployed demo's |
+| `STELLAR_AGENT_..._KEY`, `STELLAR_ISSUER_KEY`, `STELLAR_TOKEN_ID`, `STELLAR_TOKEN_CODE` | Used by setup, top-up and the test token |
+| `STELLAR_RPC_URL`, `STELLAR_MAX_ROUND`, `STELLAR_ROUND_COOLDOWN_S`, `STELLAR_ROUNDS_PER_DAY` | RPC endpoint and limits |
+| `PUBLIC_DEMO`, `ADMIN_TOKEN` | Who may run rounds on a deployed copy |
+| `ANTHROPIC_API_KEY`, `LLM_MODEL` | Optional Claude wording of bids; not used by the judge demo |
+| `PRODUCT` | `stellar` builds the Stellar app on its own |
+
+## Transactions on testnet
+
+On the deployed contract
+[`CCYZ…JQ5Q`](https://stellar.expert/explorer/testnet/contract/CCYZP2WQPEAP757P3RYCK7A3VAQIO6HSB2DMBULMMSQ5D5SD7TYCQJ5Q):
+
+| Step | Transaction hash |
+| --- | --- |
+| Deploy the contract | [`a1a49cc592442df3b540ac6eabfe868d002b5555a19b63c873b78dc04234c1f9`](https://stellar.expert/explorer/testnet/tx/a1a49cc592442df3b540ac6eabfe868d002b5555a19b63c873b78dc04234c1f9) |
+| Create a household passkey wallet | [`49828596df937878f0e0ce1cf1e5deb8117bd88c3098aeb282c8e4bc7ab1ac4e`](https://stellar.expert/explorer/testnet/tx/49828596df937878f0e0ce1cf1e5deb8117bd88c3098aeb282c8e4bc7ab1ac4e) |
+| Register its device and meter key | [`b27d497b639bc5fdedbcf10118af2314c0d4d023dedcb3749c245e85b03c7b8c`](https://stellar.expert/explorer/testnet/tx/b27d497b639bc5fdedbcf10118af2314c0d4d023dedcb3749c245e85b03c7b8c) |
+| Open a round (deposit and winners) | [`65a70e8b7a05f373bf0938fb23727f73edee2876c4bff0b1d90a170f15ad43a2`](https://stellar.expert/explorer/testnet/tx/65a70e8b7a05f373bf0938fb23727f73edee2876c4bff0b1d90a170f15ad43a2) |
+| Settle it (signed reading checked, payment) | [`e21ab145f0981958305271221c296798389a8614bbc7c8dc94bd18f0cf1ea1ea`](https://stellar.expert/explorer/testnet/tx/e21ab145f0981958305271221c296798389a8614bbc7c8dc94bd18f0cf1ea1ea) |
+
+## Privacy
+
+Everything the contract knows is public. For each household anyone can read:
+
+- its wallet address, its passkey's public key and credential id, its device type and its meter's public key;
+- its total earnings and its last 3 receipts: normal use, use during the event, kWh saved, price, amount and time;
+- every past offer and reading, in the transaction history, even after the contract has overwritten its own copy.
+
+**Why it matters.** For a real home, consumption by time of day can show when people are in, asleep or away, and what
+they own. An address is only a pseudonym: one link to a person (an exchange account, a shared payment, a screenshot of
+a receipt) exposes the whole history, and nothing written to a ledger can be erased. In the EU such data is personal
+data. Anonymous labels in the buyer view do not change what is on chain. Here it is harmless only because the
+households and meters are simulated.
+
+**Planned, not built.** Keep readings off chain and put on chain only a commitment to them and the amount to pay; use a
+new payout address over time, or pay households in batches. Proving off chain that a signed reading matches the
+payment, without showing it (a zero-knowledge proof), is an idea we have not designed.
+
 ## The problem
 
 A home's flexible demand is too small to sell on its own, and a promise to use less is worth nothing unless someone can
@@ -68,6 +139,8 @@ sequenceDiagram
 - **Nothing depends on events.** Payout history and device links live in contract storage.
 - **A receipt for every payout:** normal use, use during the event, kWh saved, price, amount, the signature checked in
   your browser, and the settlement transaction.
+- **A buyer view** (`/stellar/buyer`): kWh saved, EURC paid, average cost per kWh saved and receipts, from the last 12
+  rounds, which are what the contract keeps.
 - **A wallet without a seed phrase.** A household signs up with a face or fingerprint (passkey smart account), and the
   server pays the fee.
 
@@ -107,22 +180,11 @@ deployment needs a baseline method agreed with the buyer, built from past meter 
 
 CI runs the contract's format check, lint and tests, and the app's type check, tests and build.
 
-## Run it
-
-```bash
-npm install
-cp .env.example .env
-npm run stellar:setup     # creates and funds testnet keys, deploys the contract; send it EURC from faucet.circle.com
-PRODUCT=stellar npm run dev
-npm test                  # app tests
-cd stellar && cargo test  # contract tests
-```
-
 ## Earlier work (before 14 Dec)
 
 Before 14 December 2026 (commits of 5 and 6 December) this repository held an energy flexibility market built on
 **Hedera, ENS and Bloxchain**: the grid planning from Red Eléctrica data, the device models and meter simulator, the
-bidding rules and reverse auction, and the first dashboard. It is described in [`docs/HEDERA.md`](docs/HEDERA.md) and
+bidding rules and reverse auction, and the first dashboard. It is described in [`docs/hedera/README.md`](docs/hedera/README.md) and
 is not part of this entry's new work.
 
 **New since then (from 21 December):** the Soroban contract and its tests, meter-signed readings, the Stellar round and
@@ -140,4 +202,4 @@ Built with **Claude Code** (Anthropic) as the coding agent, directed by the proj
 - **At runtime** device agents can word their bids with Claude; code re-checks every number, and fixed rules take over
   without it. The judge demo uses the fixed rules only.
 
-The AI usage of the earlier work is described in [`docs/HEDERA.md`](docs/HEDERA.md#ai-usage).
+The AI usage of the earlier work is described in [`docs/hedera/README.md`](docs/hedera/README.md#ai-usage).

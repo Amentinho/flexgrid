@@ -53,7 +53,7 @@ export default function ReplayPage() {
         <DayChart />
       </section>
       <section className="card">
-        <RunRound home={view?.home?.device ? wallet : null} onDone={refresh} replay />
+        <RunRound home={view?.home?.device ? wallet : null} onDone={refresh} replay readOnly={view?.canRun === false} />
       </section>
       <section className="card">
         <h2>Replayed rounds</h2>

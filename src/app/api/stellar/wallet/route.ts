@@ -1,7 +1,7 @@
 import { Keypair } from "@stellar/stellar-sdk";
 import { access } from "@/lib/stellar/access";
 import { invoke, sc, server } from "@/lib/stellar/chain";
-import { isHomeDevice, loadStellarConfig } from "@/lib/stellar/config";
+import { isHomeDevice, loadStellarConfig, loadStellarPublic, READ_ONLY } from "@/lib/stellar/config";
 import { meterPublicKey } from "@/lib/stellar/meter";
 import { checkDeployment, sponsorDeployment } from "@/lib/stellar/sponsor";
 
@@ -18,6 +18,7 @@ let last = 0;
 export async function POST(req: Request) {
   const auth = access(req);
   if (!auth.ok) return Response.json({ error: auth.error }, { status: auth.status });
+  if (!loadStellarPublic().canRun) return Response.json({ error: READ_ONLY }, { status: 503 });
   const body = (await req.json().catch(() => ({}))) as { func?: unknown; auth?: unknown; device?: unknown };
   if (!isHomeDevice(body.device)) return Response.json({ error: "Choose a device." }, { status: 400 });
   let deployment;

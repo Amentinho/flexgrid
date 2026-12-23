@@ -47,8 +47,8 @@ Amentinho/flexgrid (already added, Primary, Monorepo).
 
 | Slot | File |
 |---|---|
-| Logo (square) | `docs/submission/logo.png` (512×512) |
-| Cover (16:9) | `docs/submission/cover.png` (1280×720) |
+| Logo (square) | `docs/hedera/submission/logo.png` (512×512) |
+| Cover (16:9) | `docs/hedera/submission/cover.png` (1280×720) |
 | Screenshot 1 | `screenshot-1-market.png`: live grid price, the grid agent's plan, Run a round with owner events, totals |
 | Screenshot 2 | `screenshot-4-round-claude-bids.png`: one round with Claude's bids and reasons, the Hedera PRNG draw, the failed delivery and the forfeited bond |
 | Screenshot 3 | `screenshot-2-fleet-ens.png`: the agents discovered from ENS, with their records and Hedera accounts |

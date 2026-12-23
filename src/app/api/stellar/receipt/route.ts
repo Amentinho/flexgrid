@@ -1,5 +1,5 @@
 import { StrKey } from "@stellar/stellar-sdk";
-import { loadStellarConfig } from "@/lib/stellar/config";
+import { loadStellarPublic } from "@/lib/stellar/config";
 import { stellarReceipt } from "@/lib/stellar/receipt";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +11,7 @@ export async function GET(req: Request) {
   const round = q.get("round") ?? "";
   if (!(StrKey.isValidContract(account) || StrKey.isValidEd25519PublicKey(account)) || !/^\d{1,15}$/.test(round)) return Response.json({ error: "Not a receipt address." }, { status: 400 });
   try {
-    const receipt = await stellarReceipt(loadStellarConfig(), account, BigInt(round));
+    const receipt = await stellarReceipt(loadStellarPublic(), account, BigInt(round));
     if (!receipt) return Response.json({ error: "This receipt is not stored any more: an account keeps its last 3 payouts." }, { status: 404 });
     return Response.json(receipt, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {

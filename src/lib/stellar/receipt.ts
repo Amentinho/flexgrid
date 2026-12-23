@@ -2,10 +2,9 @@
  * The savings receipt of one payout. The figures and the meter's signature come from the account's entry in
  * contract storage, so a receipt outlives RPC events; the page re-checks the signature in the visitor's browser.
  */
-import { Keypair } from "@stellar/stellar-sdk";
 import { SIM_PROFILES } from "../sim/meter";
 import { server } from "./chain";
-import type { StellarConfig } from "./config";
+import type { StellarPublic } from "./config";
 import { escrowReader, type Account } from "./escrow";
 import { formatToken } from "./money";
 
@@ -53,8 +52,8 @@ async function settlementHash(verifier: string, at: bigint): Promise<string | nu
   }
 }
 
-export async function stellarReceipt(cfg: StellarConfig, address: string, round: bigint): Promise<ReceiptView | null> {
-  const escrow = escrowReader(server(cfg.rpcUrl), Keypair.fromSecret(cfg.operatorKey).publicKey(), cfg.contractId);
+export async function stellarReceipt(cfg: StellarPublic, address: string, round: bigint): Promise<ReceiptView | null> {
+  const escrow = escrowReader(server(cfg.rpcUrl), cfg.operator, cfg.contractId);
   const account = await escrow.account(address);
   const r = account && receiptFrom(account, round);
   if (!account || !r) return null;
@@ -77,7 +76,7 @@ export async function stellarReceipt(cfg: StellarConfig, address: string, round:
     meterKey: account.meter.toString("hex"),
     signature: r.signature.toString("hex"),
     usual: profile ? { kW: profile.baselineKW, noisePercent: Math.round(profile.baselineNoise * 100) } : null,
-    settlement: await settlementHash(Keypair.fromSecret(cfg.verifierKey).publicKey(), r.at),
+    settlement: await settlementHash(cfg.verifier, r.at),
   };
 }
 

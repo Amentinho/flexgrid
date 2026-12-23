@@ -12,7 +12,7 @@ Guidance for AI coding sessions working on this repo.
 - Do the same for ENS (https://docs.ens.domains) and Bloxchain (https://docs.bloxchain.app): verify against docs before relying on a feature; if a doc is unclear, flag it instead of guessing.
 
 ## Project rules
-- Never commit secrets. `.env` is gitignored; `.env.example` documents every variable.
+- Never commit secrets. `.env` is gitignored; `.env.example` (Stellar) and `docs/hedera/hedera.env.example` document every variable.
 - Do not write dates, day numbers or hackathon-timeline references into committed files.
 - Commit small and often. Run tests (`npm test`) before committing.
 - Everything coming from the meter simulator must be labelled "simulated" in UI and docs.

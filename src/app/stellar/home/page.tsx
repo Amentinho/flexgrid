@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { HOME_DEVICES } from "@/lib/stellar/config";
+import { HOME_DEVICES, READ_ONLY } from "@/lib/stellar/config";
 import { Labels, Rounds, RunRound, useStellar, WALLET_KEY } from "../ui";
 import { createHome, openHome } from "./wallet";
 
@@ -40,9 +40,10 @@ export default function HomePage() {
       {!wallet ? (
         <section className="card" style={{ display: "grid", gap: 10 }}>
           <h2>Pick your demo device</h2>
+          {view?.canRun === false && <p className="small muted">{READ_ONLY}</p>}
           <p className="muted small">You get your own copy of it, with a wallet unlocked by your face or fingerprint. The choice is permanent.</p>
           {HOME_DEVICES.map((d) => (
-            <button key={d} className="primary" disabled={!!busy} onClick={() => go(d, () => createHome(d))}>
+            <button key={d} className="primary" disabled={!!busy || view?.canRun === false} onClick={() => go(d, () => createHome(d))}>
               {busy === d ? "Creating your wallet…" : NAMES[d]}
             </button>
           ))}
@@ -67,7 +68,10 @@ export default function HomePage() {
           {home?.device && (
             <section className="card">
               <h2>Offer flexibility</h2>
-              <RunRound home={wallet} onDone={refresh} />
+              <RunRound home={wallet} onDone={refresh} readOnly={view?.canRun === false} />
+              <p className="small muted">
+                A round buys only as much as the grid&apos;s budget allows, so your device does not win every time. After a round it loses, the log says why.
+              </p>
             </section>
           )}
           <section className="card">
