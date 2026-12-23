@@ -1,5 +1,7 @@
 # FLEXGRID — Spec
 
+> This specification describes the earlier Hedera version. The Stellar version is described in [`stellar/README.md`](stellar/README.md).
+
 A flexibility market for energy demand. A grid agent asks for a load reduction in a stressed or dirty time window. Flexible-load agents bid in a reverse auction to be paid for shifting. Winners lock a bond, deliver (as seen by a **simulated** meter), and get paid in an HTS token only if the reduction is verified. Agents that fail lose their bond. Agents that keep failing lose their ENS subname.
 
 Status of each claim: ✅ verified in docs/npm, ⚠️ not yet verified (must be checked in the slice that uses it). Sources are in `docs/research/findings.md`.
@@ -160,7 +162,7 @@ Set up by `npm run ens:setup` (idempotent), used by every round. Contract calls 
 
 ## 8. Demo plan (≈3½ min)
 
-Scene by scene, with preparation and fallbacks: [`docs/demo-plan.md`](docs/demo-plan.md). Arc: live Spanish prices → ENS fleet and self-written records → a round run from the dashboard (bids, guardrails, Agent Kit bonds) → SIMULATED delivery, pay or forfeit → second failure prunes the workshop's ENS name → HashScan proof → vault approval / readmit.
+Scene by scene, with preparation and fallbacks: [`docs/demo-plan.md`](docs/hedera/demo-plan.md). Arc: live Spanish prices → ENS fleet and self-written records → a round run from the dashboard (bids, guardrails, Agent Kit bonds) → SIMULATED delivery, pay or forfeit → second failure prunes the workshop's ENS name → HashScan proof → vault approval / readmit.
 
 ## 9. Risks and open questions
 
@@ -227,8 +229,8 @@ Docs vs SDK differences found while building it are in `docs/research/findings.m
 **(f) Ship**
 - [x] Deploy (Vercel), read-only public mode, admin token for writes
 - [x] README: setup, architecture, decision logic, AI usage, demo script, Hedera vs Sepolia split, business model, go-to-market, roadmap, network-impact estimate
-- [ ] Validation: a few external testers on the live link; feedback recorded in `docs/validation.md` (form and log ready; no testers yet)
-- [x] Run the Hedera `validate-submission` skill and fix the top gaps (`docs/hedera-scorecard.md`: business model and Lean Canvas, network-impact model, design decisions, GTM, CI, feedback form)
+- [ ] Validation: a few external testers on the live link; feedback recorded in `docs/hedera/validation.md` (form and log ready; no testers yet)
+- [x] Run the Hedera `validate-submission` skill and fix the top gaps (`docs/hedera/hedera-scorecard.md`: business model and Lean Canvas, network-impact model, design decisions, GTM, CI, feedback form)
 **(g) Phase 2 (optional): Bloxchain governed payout on Sepolia**
 - [x] Governed account minted from the official factory; reward function, roles and allowlist configured (`npm run blox:setup`, smoke: allowed payout paid, non-allowlisted payout reverted)
 - [x] Rounds request a reward per verified agent; prune/readmit keep the allowlist equal to the ENS fleet; `reward` HCS events

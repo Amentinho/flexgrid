@@ -12,6 +12,7 @@ the rest of the app settles on Hedera and is unchanged.
 | Screen | What it does |
 |---|---|
 | `PRODUCT=stellar` | A build setting: `/` opens this app, and the Hedera and ENS pages and APIs are not served |
+| `/stellar/buyer` | For the buyer: kWh saved, EURC paid, average cost per kWh and receipts, from the rounds the contract keeps. Participants are labelled anonymously |
 | `/stellar/demo` | The judge demo: one button, plain-language steps, Marta (a fictional household) is paid for pausing her EV. Fixed bidding rules, so it needs no AI service |
 | `/stellar` | Runs a round: grid need, agent bids, auction, winners recorded in the contract, simulated meter, verifier settles |
 | `/stellar/replay` | Replays one real Spanish peak day, morning and evening: **real grid data, simulated meters** |

@@ -3,9 +3,8 @@
  * charger is the fleet's EV account. It runs on the recorded evening peak (REAL grid data, SIMULATED meters) with
  * the fixed bidding rules, so it behaves the same every time and needs no AI service.
  */
-import { Keypair } from "@stellar/stellar-sdk";
 import { read, sc, server } from "./chain";
-import type { StellarConfig } from "./config";
+import { READ_ONLY, type StellarConfig, type StellarPublic } from "./config";
 import { escrowReader } from "./escrow";
 import { roundAllowed } from "./limits";
 import { UNITS } from "./config";
@@ -74,19 +73,20 @@ export function readiness(x: { gate: ReturnType<typeof roundAllowed>; tokenUnits
 
 export const receiptPath = (account: string, round: bigint) => `/stellar/receipt/${account}/${round}`;
 
-export async function demoState(cfg: StellarConfig, unlimited: boolean): Promise<Readiness & { lastReceipt: string | null }> {
+export async function demoState(cfg: StellarPublic, unlimited: boolean): Promise<Readiness & { lastReceipt: string | null }> {
   const s = server(cfg.rpcUrl);
-  const operator = Keypair.fromSecret(cfg.operatorKey).publicKey();
-  const escrow = escrowReader(s, operator, cfg.contractId);
-  const [stats, tokenUnits, account, marta] = await Promise.all([
+  const escrow = escrowReader(s, cfg.operator, cfg.contractId);
+  const marta = await escrow.account(cfg.agents.ev);
+  const last = marta?.receipts[0];
+  const lastReceipt = last ? receiptPath(cfg.agents.ev, last.round) : null;
+  if (!cfg.canRun) return { ok: false, message: READ_ONLY, lastReceipt };
+  const [stats, tokenUnits, account] = await Promise.all([
     escrow.stats(),
-    read(s, operator, cfg.tokenId, "balance", [sc.address(operator)]) as Promise<bigint>,
-    s.getAccountEntry(operator),
-    escrow.account(cfg.agents.ev),
+    read(s, cfg.operator, cfg.tokenId, "balance", [sc.address(cfg.operator)]) as Promise<bigint>,
+    s.getAccountEntry(cfg.operator),
   ]);
   const gate = unlimited ? ({ ok: true } as const) : roundAllowed(stats, Math.floor(Date.now() / 1000), cfg);
-  const last = marta?.receipts[0];
-  return { ...readiness({ gate, tokenUnits, xlm: Number(account.balance) / 1e7 }), lastReceipt: last ? receiptPath(cfg.agents.ev, last.round) : null };
+  return { ...readiness({ gate, tokenUnits, xlm: Number(account.balance) / 1e7 }), lastReceipt };
 }
 
 /** Run the story once. Returns where Marta's receipt is, or null if she was not paid. */

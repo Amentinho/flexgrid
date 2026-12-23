@@ -1,6 +1,6 @@
 import { after } from "next/server";
 import { access } from "@/lib/stellar/access";
-import { loadStellarConfig } from "@/lib/stellar/config";
+import { loadStellarConfig, loadStellarPublic, READ_ONLY } from "@/lib/stellar/config";
 import { demoState, runDemo } from "@/lib/stellar/demo";
 import { takeRound } from "@/lib/stellar/lock";
 
@@ -13,7 +13,7 @@ const UNREACHABLE = "Stellar testnet did not answer. Nothing was lost: try again
 export async function GET(req: Request) {
   const auth = access(req);
   try {
-    const state = await demoState(loadStellarConfig(), auth.ok && !auth.public);
+    const state = await demoState(loadStellarPublic(), auth.ok && !auth.public);
     return Response.json(auth.ok ? state : { ...state, ok: false, message: auth.error }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     console.error(e);
@@ -25,13 +25,14 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const auth = access(req);
   if (!auth.ok) return Response.json({ error: auth.error }, { status: auth.status });
+  if (!loadStellarPublic().canRun) return Response.json({ error: READ_ONLY }, { status: 503 });
   const release = takeRound();
   if (!release) return Response.json({ error: "Someone else is running the demo right now. It takes under a minute: try again shortly." }, { status: 409 });
 
   let cfg;
   try {
     cfg = loadStellarConfig();
-    const state = await demoState(cfg, !auth.public);
+    const state = await demoState(loadStellarPublic(), !auth.public);
     if (!state.ok) {
       release();
       return Response.json({ error: state.message, retryAfterS: state.retryAfterS }, { status: 429 });

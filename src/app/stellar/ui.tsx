@@ -3,6 +3,7 @@
 /** Shared pieces of the STELLAR screens: labels, state polling and the streaming round runner. */
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { READ_ONLY } from "@/lib/stellar/config";
 import type { RoundRow, StellarView } from "@/lib/stellar/view";
 
 export const WALLET_KEY = "flexgrid-stellar-wallet";
@@ -44,7 +45,7 @@ export const adminHeaders = (): Record<string, string> => {
   return token ? { "x-admin-token": token } : {};
 };
 
-export function RunRound({ home, onDone, replay }: { home: string | null; onDone: () => void; replay?: boolean }) {
+export function RunRound({ home, onDone, replay, readOnly }: { home: string | null; onDone: () => void; replay?: boolean; readOnly?: boolean }) {
   const [log, setLog] = useState("");
   const [running, setRunning] = useState(false);
   const run = async () => {
@@ -65,7 +66,8 @@ export function RunRound({ home, onDone, replay }: { home: string | null; onDone
   };
   return (
     <div>
-      <button className="primary" onClick={run} disabled={running}>
+      {readOnly && <p className="small muted">{READ_ONLY}</p>}
+      <button className="primary" onClick={run} disabled={running || readOnly}>
         {running ? (replay ? "Replaying (about two minutes)…" : "Running (about a minute)…") : replay ? "Replay this day" : "Run a round"}
       </button>
       {log && (

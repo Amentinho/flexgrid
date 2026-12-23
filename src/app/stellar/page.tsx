@@ -29,6 +29,7 @@ export default function StellarPage() {
       <div className="row">
         <Link href="/stellar/home">{wallet ? "Your household wallet →" : "Get a household wallet →"}</Link>
         <Link href="/stellar/replay">Replay a real peak day</Link>
+        <Link href="/stellar/buyer">Buyer view</Link>
         {process.env.NEXT_PUBLIC_PRODUCT !== "stellar" && <Link href="/">Hedera version</Link>}
         {view && (
           <a href={`https://lab.stellar.org/r/testnet/contract/${view.contractId}`} target="_blank" rel="noreferrer">
@@ -39,7 +40,7 @@ export default function StellarPage() {
       <section className="card">
         <h2>New round</h2>
         {view?.home?.device && <p className="small muted">Your {view.home.device} takes part, and its payout goes to your wallet.</p>}
-        <RunRound home={view?.home?.device ? wallet : null} onDone={refresh} />
+        <RunRound home={view?.home?.device ? wallet : null} onDone={refresh} readOnly={view?.canRun === false} />
       </section>
       <section className="card">
         <h2>Recent rounds</h2>

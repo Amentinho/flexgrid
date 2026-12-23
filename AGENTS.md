@@ -1,3 +1,15 @@
+# How to run
+
+```bash
+npm run demo
+```
+
+Installs dependencies if needed and starts the Stellar app at `http://localhost:3000` (Node 22.12 or newer). With no
+keys it is read-only and shows the deployed contract's real testnet data. Own testnet copy with everything enabled:
+`cp .env.example .env && npm run stellar:setup -- --test-token`. All environment variables are optional and listed in
+[`.env.example`](.env.example). Tests: `npm test`, `npm run typecheck`, and `cargo test` in `stellar/`. Testnet only;
+never commit `.env`.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

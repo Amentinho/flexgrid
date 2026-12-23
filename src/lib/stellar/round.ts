@@ -4,6 +4,7 @@
  *   -> SIMULATED meters sign their readings -> the verifier submits them -> the contract checks them and pays.
  * The planning, auction and device models are shared with the Hedera market; settlement is separate.
  */
+import { explainLoss } from "./explain";
 import { Keypair } from "@stellar/stellar-sdk";
 import { assessFeasibility } from "../agents/feasibility";
 import { FLEET } from "../agents/fleet";
@@ -127,11 +128,12 @@ export async function runStellarRound(d: StellarRoundDeps): Promise<{ id: bigint
   const award = clearAuction({ kW: need.kW, capUnits: budget }, bids);
   if (!award.winners.length) {
     say("Auction: no winner this round.");
+    if (device) say(explainLoss(device, { kW: need.kW, capUnits: budget }, bids, award, money));
     return { id: null };
   }
   on({ type: "auction", winners: award.winners.map((w) => w.agent) });
   say(`Auction: ${award.status}, winners ${award.winners.map((w) => w.agent).join(", ")}.`);
-  if (device && !award.winners.some((w) => w.agent === device)) say(`Your ${device} did not win this round, so your wallet is not paid.`);
+  if (device && !award.winners.some((w) => w.agent === device)) say(explainLoss(device, { kW: need.kW, capUnits: budget }, bids, award, money));
 
   // 3. Escrow: deposit and record the winners, in one transaction.
   const winners = award.winners.map((w) => {

@@ -35,7 +35,7 @@ The Hedera validator skill (`hedera-dev/hedera-skills`, hackathon-helper/validat
 | Officially supported network, at least one governed Account | ✅ | Sepolia, account `0x202dbA…04B5` |
 | Public repo with setup, architecture, explorer/tx links | ✅ | README "Governed payouts" (proof table), "Run it yourself", "Architecture" |
 | Video, 2–4 min, an allowed and a rejected action enforced on-chain | ⏳ | `docs/demo-plan.md`, governed payouts scene |
-| Root-level `FEEDBACK.md` | ✅ | [`FEEDBACK.md`](../FEEDBACK.md) |
+| Root-level `FEEDBACK.md` | ✅ | [`FEEDBACK.md`](../../FEEDBACK.md) |
 | Builder Feedback Form completed (repo URL + link to `FEEDBACK.md`) | ✅ | Submitted by the project owner |
 | Form completion noted in the submission write-up | ⏳ | Add one line to the ETHGlobal submission text once the form is sent |
 

@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "demo": "node scripts/demo.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
@@ -52,5 +53,9 @@
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12"
   }
 }

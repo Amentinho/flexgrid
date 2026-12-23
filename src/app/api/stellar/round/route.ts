@@ -1,7 +1,7 @@
 import { after } from "next/server";
 import { claudeBidder } from "@/lib/agents/llm";
 import { access } from "@/lib/stellar/access";
-import { loadStellarConfig } from "@/lib/stellar/config";
+import { loadStellarConfig, loadStellarPublic, READ_ONLY } from "@/lib/stellar/config";
 import { takeRound } from "@/lib/stellar/lock";
 import { runStellarReplay } from "@/lib/stellar/replay";
 import { runStellarRound, type StellarRoundDeps } from "@/lib/stellar/round";
@@ -14,6 +14,7 @@ export const maxDuration = 300;
 export async function POST(req: Request) {
   const auth = access(req);
   if (!auth.ok) return Response.json({ error: auth.error }, { status: auth.status });
+  if (!loadStellarPublic().canRun) return Response.json({ error: READ_ONLY }, { status: 503 });
   const body = (await req.json().catch(() => ({}))) as { home?: unknown; events?: unknown; replay?: unknown };
   if (body.home !== undefined && !isWallet(body.home)) return Response.json({ error: "Not a wallet address." }, { status: 400 });
   const release = takeRound();
