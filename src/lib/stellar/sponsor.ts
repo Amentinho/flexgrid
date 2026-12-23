@@ -9,8 +9,7 @@ import { contractAddress } from "./address";
 import { submit } from "./chain";
 import { ACCOUNT_WASM_HASH, PASSPHRASE, WEBAUTHN_VERIFIER } from "./config";
 
-/** Highest total fee (stroops) the sponsor will pay for one wallet: 5 XLM. */
-// 30 XLM. Testnet storage rent swings widely; this only stops a runaway estimate.
+/** Highest total fee the sponsor will pay for one wallet (30 XLM, in stroops). Testnet rent swings widely; this only stops a runaway estimate. */
 const MAX_FEE = 300_000_000n;
 
 const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
