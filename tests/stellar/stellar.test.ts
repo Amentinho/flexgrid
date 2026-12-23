@@ -6,6 +6,7 @@ import { ACCOUNT_WASM_HASH, WEBAUTHN_VERIFIER } from "../../src/lib/stellar/conf
 import { parseAccount, parseRound } from "../../src/lib/stellar/escrow";
 import { planNeedSpain } from "../../src/lib/agents/grid";
 import { roundAllowed } from "../../src/lib/stellar/limits";
+import { findSettlement, receiptFrom } from "../../src/lib/stellar/receipt";
 import { meterKey, meterPublicKey, readingMessage, signReading, verifyReading } from "../../src/lib/stellar/meter";
 import { committedWh, formatToken, payout, pricePerKWh } from "../../src/lib/stellar/money";
 import { replayGrid } from "../../src/lib/stellar/replay";
@@ -125,5 +126,19 @@ describe("signed meter readings", () => {
     expect(verifyReading(key, { ...reading, device: "boiler" }, signature)).toBe(false);
     expect(verifyReading(key, { ...reading, usedWh: 0n }, signature)).toBe(false);
     expect(meterKey("secret", "another account").publicKey()).not.toBe(meterKey("secret", reading.account).publicKey());
+  });
+});
+
+describe("savings receipt", () => {
+  it("finds the settlement by the ledger time the contract recorded", () => {
+    const tx = (hash: string, created_at: string, successful = true) => ({ hash, created_at, successful });
+    const at = BigInt(Date.parse("2030-01-01T10:00:05Z") / 1000);
+    expect(findSettlement([tx("later", "2030-01-01T10:00:10Z"), tx("failed", "2030-01-01T10:00:05Z", false), tx("this", "2030-01-01T10:00:05Z")], at)).toBe("this");
+    expect(findSettlement([tx("later", "2030-01-01T10:00:10Z")], at)).toBeNull();
+  });
+  it("picks the account's receipt for the round", () => {
+    const account = parseAccount({ device: "ev", meter: new Uint8Array(32), earned: 0n, receipts: [{ round: 4n, at: 1n, replay: false, normal_wh: 2n, used_wh: 1n, signature: new Uint8Array(64), saved_wh: 1n, committed_wh: 2n, price_per_kwh: 3n, paid: 4n, delivered: true }] });
+    expect(receiptFrom(account, 4n)?.paid).toBe(4n);
+    expect(receiptFrom(account, 5n)).toBeNull();
   });
 });
