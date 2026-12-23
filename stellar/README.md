@@ -162,3 +162,36 @@ stellar contract build   # then copy the .wasm from target/ into artifacts/, whi
 ```
 
 Tested with Stellar CLI 30.1.0 and `soroban-sdk` 30.1.0.
+
+## Keeping the demo funded
+
+What one visitor costs, from transactions on testnet:
+
+| Action | Paid by | XLM | EURC |
+| --- | --- | --- | --- |
+| Judge demo, one run | operator | about 0.08 while testnet rent is low | about 0.9, paid to the winners |
+| New household wallet | sponsor | about 14.5 when rent was high | none |
+| Extending the contract code's lifetime, when under 20 days are left | operator | about 20 when rent was high | none |
+
+XLM is not the limit: the operator and the sponsor each hold over 9,000 XLM, which covers hundreds of wallets and
+thousands of runs. Testnet rent has moved more than a hundredfold within a day, so check before relying on it.
+
+EURC is the limit: every 10 EURC is about 11 demo runs, and the demo allows 30 rounds a day. The demo stops with a
+plain message when the operator has under 2 EURC. To refill, on a machine with the `.env` from setup:
+
+```bash
+npm run stellar:topup
+```
+
+It returns what the four fleet accounts were paid to the operator (money paid to household wallets stays there). For
+new EURC, use [faucet.circle.com](https://faucet.circle.com) (Stellar testnet) and send it to the operator. Add
+`-- --xlm` for one Friendbot grant of XLM to the operator.
+
+## If testnet is reset
+
+A reset erases every account and contract. Testnet's [network page](https://developers.stellar.org/docs/networks)
+says there are no more resets scheduled for 2026 and that 2027 dates are not announced yet; they are announced at least
+two weeks ahead on [dashboard.stellar.org](https://dashboard.stellar.org). To recover: delete `STELLAR_CONTRACT_ID`
+from `.env`, run `npm run stellar:setup` (it funds the same keys again and deploys a new contract), send EURC to the
+operator, put the new contract ID in the Vercel project and redeploy. Household wallets have to be created again, and
+the passkey wallet step also depends on Smart Account Kit's testnet contracts being deployed again.

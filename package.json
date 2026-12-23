@@ -24,6 +24,7 @@
     "escrow:setup": "tsx scripts/escrow-contract-setup.ts",
     "stellar:setup": "tsx scripts/stellar-setup.ts",
     "stellar:round": "tsx scripts/stellar-round.ts",
+    "stellar:topup": "tsx scripts/stellar-topup.ts",
     "stellar:replay-data": "tsx scripts/stellar-replay-data.ts"
   },
   "dependencies": {
