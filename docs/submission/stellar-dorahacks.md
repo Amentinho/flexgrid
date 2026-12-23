@@ -32,4 +32,4 @@ passkey wallet.
 
 **Links:** demo https://flexgrid-stellar.vercel.app/stellar/demo · code
 https://github.com/Amentinho/flexgrid/tree/stellar · contract
-`CCYZP2WQPEAP757P3RYCK7A3VAQIO6HSB2DMBULMMSQ5D5SD7TYCQJ5Q` (testnet)
+`CCAGTZEHDKBEUGOWTGTXGBOTJ3CF2GAP4NAYMK3UN6ALM7UFJA65DXVT` (testnet, source verified on StellarExpert)
