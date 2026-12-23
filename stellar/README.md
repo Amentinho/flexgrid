@@ -13,6 +13,7 @@ the rest of the app settles on Hedera and is unchanged.
 |---|---|
 | `/stellar` | Runs a round: grid need, agent bids, auction, winners recorded in the contract, simulated meter, verifier settles |
 | `/stellar/replay` | Replays one real Spanish peak day, morning and evening: **real grid data, simulated meters** |
+| `/stellar/receipt/...` | One payout: normal and actual use, kWh saved, price, amount, the meter signature checked in your browser, and the settlement transaction |
 | `/stellar/home` | A phone screen: create a passkey wallet, get your own demo device, see the balance and payouts |
 
 The code is in `src/lib/stellar/`, `src/app/stellar/`, `src/app/api/stellar/` and `tests/stellar/`. Grid planning, the
@@ -116,7 +117,13 @@ This differs from the Hedera `FlexEscrow` (`../contracts/`): there is no bond an
 
 ## Testnet deployments
 
-The web app currently deployed from `main` runs an earlier version of this contract,
+Current contract (reused storage, meter-signed readings), paying in testnet EURC:
+[`CCYZP2WQPEAP757P3RYCK7A3VAQIO6HSB2DMBULMMSQ5D5SD7TYCQJ5Q`](https://lab.stellar.org/r/testnet/contract/CCYZP2WQPEAP757P3RYCK7A3VAQIO6HSB2DMBULMMSQ5D5SD7TYCQJ5Q),
+code hash `6aa269e8485d8e98d8ef5690c082ade68623d7d4daf2e248516764360c47c7ab`. A first round on it:
+[open](https://stellar.expert/explorer/testnet/tx/8f6ca2f501d5df4d332cce11109a7ce4c70c3a5491a274291e5b66adcc429316),
+[settle with a signed reading](https://stellar.expert/explorer/testnet/tx/c43de12711a86de7bb6a2e1e0e9f1802ccff16aaed4c9f53ebf09e20b970b6e0).
+
+The web app deployed from `main` runs an earlier version,
 [`CDVQBJZRPNC4F3HNY43URBZFLEDFISZ4UI7E447SWIFKRTZG7GHPH2FR`](https://lab.stellar.org/r/testnet/contract/CDVQBJZRPNC4F3HNY43URBZFLEDFISZ4UI7E447SWIFKRTZG7GHPH2FR).
 
 The first version and the round run on it:

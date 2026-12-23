@@ -12,7 +12,7 @@ export interface RoundRow {
   at: string;
   replay: boolean;
   state: Round["state"];
-  winners: { who: string; savedKWh: number; committedKWh: number; pricePerKWh: string; paid: string; unpaid: boolean }[];
+  winners: { account: string; who: string; savedKWh: number; committedKWh: number; pricePerKWh: string; paid: string; unpaid: boolean }[];
 }
 
 export interface StellarView {
@@ -24,7 +24,8 @@ export interface StellarView {
 
 const iso = (unixS: bigint) => new Date(Number(unixS) * 1000).toISOString();
 
-const winnerRow = (who: string, w: Omit<Winner, "account">) => ({
+const winnerRow = (account: string, who: string, w: Omit<Winner, "account">) => ({
+  account,
   who,
   savedKWh: Number(w.savedWh) / 1000,
   committedKWh: Number(w.committedWh) / 1000,
@@ -34,10 +35,12 @@ const winnerRow = (who: string, w: Omit<Winner, "account">) => ({
 });
 
 export function roundRow(r: Round, name: (account: string) => string): RoundRow {
-  return { id: String(r.id), at: iso(r.openedAt), replay: r.replay, state: r.state, winners: r.winners.map((w) => winnerRow(name(w.account), w)) };
+  return { id: String(r.id), at: iso(r.openedAt), replay: r.replay, state: r.state, winners: r.winners.map((w) => winnerRow(w.account, name(w.account), w)) };
 }
 
-const receiptRow = (x: Receipt): RoundRow => ({ id: String(x.round), at: iso(x.at), replay: x.replay, state: "Settled", winners: [winnerRow("your home", x)] });
+const receiptRow =
+  (account: string) =>
+  (x: Receipt): RoundRow => ({ id: String(x.round), at: iso(x.at), replay: x.replay, state: "Settled", winners: [winnerRow(account, "your home", x)] });
 
 export async function stellarView(cfg: StellarConfig, wallet?: string): Promise<StellarView> {
   const s = server(cfg.rpcUrl);
@@ -54,7 +57,7 @@ export async function stellarView(cfg: StellarConfig, wallet?: string): Promise<
       device: account?.device ?? null,
       balance: formatToken(balance, 4),
       earned: formatToken(account?.earned ?? 0n, 4),
-      history: (account?.receipts ?? []).map(receiptRow),
+      history: (account?.receipts ?? []).map(receiptRow(wallet)),
     };
   }
   return view;

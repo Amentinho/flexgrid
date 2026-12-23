@@ -1,6 +1,7 @@
 "use client";
 
 /** Shared pieces of the STELLAR screens: labels, state polling and the streaming round runner. */
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { RoundRow, StellarView } from "@/lib/stellar/view";
 
@@ -99,6 +100,14 @@ export function Rounds({ rounds, tokenCode, empty, only }: { rounds: RoundRow[];
             <div key={i} className="row spread" style={{ flexWrap: "nowrap", alignItems: "baseline" }}>
               <span>
                 <strong>{w.who}</strong> <span className="muted small">{r.state === "Settled" ? `saved ${w.savedKWh}` : "offered"} of {w.committedKWh} kWh at {w.pricePerKWh}</span>
+                {r.state === "Settled" && (
+                  <>
+                    {" "}
+                    <Link className="small" href={`/stellar/receipt/${w.account}/${r.id}`}>
+                      receipt
+                    </Link>
+                  </>
+                )}
               </span>
               <span style={{ whiteSpace: "nowrap" }}>{r.state === "Settled" ? `${w.paid} ${tokenCode}${w.unpaid ? " (waiting)" : ""}` : "—"}</span>
             </div>
