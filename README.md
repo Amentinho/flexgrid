@@ -72,7 +72,8 @@ source as verified: the deployed file (hash `12edefecca31205b5a3c78b1c414f5e581c
 [built on GitHub](https://github.com/Amentinho/flexgrid/actions/runs/51373974289) from commit `fd3dad1`, with a
 [build attestation](https://github.com/Amentinho/flexgrid/attestations) and a
 [release](https://github.com/Amentinho/flexgrid/releases/tag/contract-v1_stellar_flex-escrow_pkg0.1.0_cli30.1.0). This
-shows which source the code was built from, not that the code is safe: it is unaudited.
+shows which source the code was built from, not that the code is safe: it is unaudited. The release's tag sits on
+`main`'s commit because the build workflow creates it there; the commit that was built is `fd3dad1`.
 
 ## Privacy
 
