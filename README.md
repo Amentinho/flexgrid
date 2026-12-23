@@ -5,8 +5,8 @@ water heater can hold. FLEXGRID pays a household for exactly that, on **Stellar 
 the device's meter signs what it used, a Soroban contract checks the signature and pays `kWh saved × price`, and the
 household gets a receipt anyone can re-check.
 
-- **Try it:** `/stellar/demo` — one button, about a minute, no sign-up. Marta, a fictional household, earns euros for
-  pausing her EV. The separate deployment at `https://flexgrid-stellar.vercel.app` is **not live yet**.
+- **Try it:** [flexgrid-stellar.vercel.app/stellar/demo](https://flexgrid-stellar.vercel.app/stellar/demo) — one button,
+  under a minute, no sign-up. Marta, a fictional household, earns euros for pausing her EV.
 - **Contract:** [`CCYZP2WQPEAP757P3RYCK7A3VAQIO6HSB2DMBULMMSQ5D5SD7TYCQJ5Q`](https://lab.stellar.org/r/testnet/contract/CCYZP2WQPEAP757P3RYCK7A3VAQIO6HSB2DMBULMMSQ5D5SD7TYCQJ5Q)
   ([a settlement with a signed reading](https://stellar.expert/explorer/testnet/tx/c43de12711a86de7bb6a2e1e0e9f1802ccff16aaed4c9f53ebf09e20b970b6e0))
 

@@ -27,6 +27,6 @@ enough to make sense for a few kWh.
 
 **AI:** built with Claude Code, directed by a project owner who is not a developer.
 
-**Links:** demo (not live yet) `https://flexgrid-stellar.vercel.app/stellar/demo` · code
+**Links:** demo `https://flexgrid-stellar.vercel.app/stellar/demo` · code
 `https://github.com/Amentinho/flexgrid` · contract
 `CCYZP2WQPEAP757P3RYCK7A3VAQIO6HSB2DMBULMMSQ5D5SD7TYCQJ5Q` (testnet)
