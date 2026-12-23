@@ -7,8 +7,8 @@ household gets a receipt anyone can re-check.
 
 - **Try it:** [flexgrid-stellar.vercel.app/stellar/demo](https://flexgrid-stellar.vercel.app/stellar/demo) — one button,
   under a minute, no sign-up. Marta, a fictional household, earns euros for pausing her EV.
-- **Contract:** [`CCYZP2WQPEAP757P3RYCK7A3VAQIO6HSB2DMBULMMSQ5D5SD7TYCQJ5Q`](https://lab.stellar.org/r/testnet/contract/CCYZP2WQPEAP757P3RYCK7A3VAQIO6HSB2DMBULMMSQ5D5SD7TYCQJ5Q)
-  ([a settlement with a signed reading](https://stellar.expert/explorer/testnet/tx/c43de12711a86de7bb6a2e1e0e9f1802ccff16aaed4c9f53ebf09e20b970b6e0))
+- **Contract:** [`CCAGTZEHDKBEUGOWTGTXGBOTJ3CF2GAP4NAYMK3UN6ALM7UFJA65DXVT`](https://lab.stellar.org/r/testnet/contract/CCAGTZEHDKBEUGOWTGTXGBOTJ3CF2GAP4NAYMK3UN6ALM7UFJA65DXVT)
+  ([a settlement with a signed reading](https://stellar.expert/explorer/testnet/tx/5fe20abc94101d82fe15e1a2080b0d842f0d6fe196eb8ae0757ef9d246530ba7))
 
 > **What is real and what is not.** The contract, the transactions, the signature checks and the passkey wallet are real,
 > on testnet. Testnet EURC has no value. **The meters are SIMULATED, and the demo server holds their keys.** Grid prices
@@ -57,15 +57,22 @@ two groups.
 ## Transactions on testnet
 
 On the deployed contract
-[`CCYZ…JQ5Q`](https://stellar.expert/explorer/testnet/contract/CCYZP2WQPEAP757P3RYCK7A3VAQIO6HSB2DMBULMMSQ5D5SD7TYCQJ5Q):
+[`CCAG…DXVT`](https://stellar.expert/explorer/testnet/contract/CCAGTZEHDKBEUGOWTGTXGBOTJ3CF2GAP4NAYMK3UN6ALM7UFJA65DXVT):
 
 | Step | Transaction hash |
 | --- | --- |
-| Deploy the contract | [`a1a49cc592442df3b540ac6eabfe868d002b5555a19b63c873b78dc04234c1f9`](https://stellar.expert/explorer/testnet/tx/a1a49cc592442df3b540ac6eabfe868d002b5555a19b63c873b78dc04234c1f9) |
-| Create a household passkey wallet | [`49828596df937878f0e0ce1cf1e5deb8117bd88c3098aeb282c8e4bc7ab1ac4e`](https://stellar.expert/explorer/testnet/tx/49828596df937878f0e0ce1cf1e5deb8117bd88c3098aeb282c8e4bc7ab1ac4e) |
-| Register its device and meter key | [`b27d497b639bc5fdedbcf10118af2314c0d4d023dedcb3749c245e85b03c7b8c`](https://stellar.expert/explorer/testnet/tx/b27d497b639bc5fdedbcf10118af2314c0d4d023dedcb3749c245e85b03c7b8c) |
-| Open a round (deposit and winners) | [`65a70e8b7a05f373bf0938fb23727f73edee2876c4bff0b1d90a170f15ad43a2`](https://stellar.expert/explorer/testnet/tx/65a70e8b7a05f373bf0938fb23727f73edee2876c4bff0b1d90a170f15ad43a2) |
-| Settle it (signed reading checked, payment) | [`e21ab145f0981958305271221c296798389a8614bbc7c8dc94bd18f0cf1ea1ea`](https://stellar.expert/explorer/testnet/tx/e21ab145f0981958305271221c296798389a8614bbc7c8dc94bd18f0cf1ea1ea) |
+| Deploy the contract | [`9fdc7a03051aaa6dabc8ae52eeaffccbb82781f072935aaa2a64e97df993d049`](https://stellar.expert/explorer/testnet/tx/9fdc7a03051aaa6dabc8ae52eeaffccbb82781f072935aaa2a64e97df993d049) |
+| Create a household passkey wallet | [`869ec7348f9693e29a09dd1d9940ea7e92ef406ee0f36476c66f97a06ab7f21c`](https://stellar.expert/explorer/testnet/tx/869ec7348f9693e29a09dd1d9940ea7e92ef406ee0f36476c66f97a06ab7f21c) |
+| Register its device and meter key | [`dce13a5cc8bf382044f23100d7ff73a92f1e601d62e0c5df43031d8295dccbf0`](https://stellar.expert/explorer/testnet/tx/dce13a5cc8bf382044f23100d7ff73a92f1e601d62e0c5df43031d8295dccbf0) |
+| Open a round (deposit and winners) | [`63862bc4859f5964003c9f05936d42673e0f155e9a6eae96e5a96c29adbd2c55`](https://stellar.expert/explorer/testnet/tx/63862bc4859f5964003c9f05936d42673e0f155e9a6eae96e5a96c29adbd2c55) |
+| Settle it (signed reading checked, payment) | [`5fe20abc94101d82fe15e1a2080b0d842f0d6fe196eb8ae0757ef9d246530ba7`](https://stellar.expert/explorer/testnet/tx/5fe20abc94101d82fe15e1a2080b0d842f0d6fe196eb8ae0757ef9d246530ba7) |
+
+**Verified source.** [StellarExpert](https://stellar.expert/explorer/testnet/contract/CCAGTZEHDKBEUGOWTGTXGBOTJ3CF2GAP4NAYMK3UN6ALM7UFJA65DXVT) shows this contract's
+source as verified: the deployed file (hash `12edefecca31205b5a3c78b1c414f5e581c7f1cee54465b55ce3950f1ad1a265`) is the one
+[built on GitHub](https://github.com/Amentinho/flexgrid/actions/runs/51373974289) from commit `fd3dad1`, with a
+[build attestation](https://github.com/Amentinho/flexgrid/attestations) and a
+[release](https://github.com/Amentinho/flexgrid/releases/tag/contract-v1_stellar_flex-escrow_pkg0.1.0_cli30.1.0). This
+shows which source the code was built from, not that the code is safe: it is unaudited.
 
 ## Privacy
 

@@ -120,11 +120,16 @@ This differs from the Hedera `FlexEscrow` (`../contracts/`): there is no bond an
 
 ## Testnet deployments
 
-Current contract (reused storage, meter-signed readings), paying in testnet EURC:
-[`CCYZP2WQPEAP757P3RYCK7A3VAQIO6HSB2DMBULMMSQ5D5SD7TYCQJ5Q`](https://lab.stellar.org/r/testnet/contract/CCYZP2WQPEAP757P3RYCK7A3VAQIO6HSB2DMBULMMSQ5D5SD7TYCQJ5Q),
-code hash `6aa269e8485d8e98d8ef5690c082ade68623d7d4daf2e248516764360c47c7ab`. A first round on it:
-[open](https://stellar.expert/explorer/testnet/tx/8f6ca2f501d5df4d332cce11109a7ce4c70c3a5491a274291e5b66adcc429316),
-[settle with a signed reading](https://stellar.expert/explorer/testnet/tx/c43de12711a86de7bb6a2e1e0e9f1802ccff16aaed4c9f53ebf09e20b970b6e0).
+Current contract (reused storage, meter-signed readings, source verified on StellarExpert), paying in testnet EURC:
+[`CCAGTZEHDKBEUGOWTGTXGBOTJ3CF2GAP4NAYMK3UN6ALM7UFJA65DXVT`](https://stellar.expert/explorer/testnet/contract/CCAGTZEHDKBEUGOWTGTXGBOTJ3CF2GAP4NAYMK3UN6ALM7UFJA65DXVT),
+code hash `12edefecca31205b5a3c78b1c414f5e581c7f1cee54465b55ce3950f1ad1a265`. A round on it:
+[open](https://stellar.expert/explorer/testnet/tx/63862bc4859f5964003c9f05936d42673e0f155e9a6eae96e5a96c29adbd2c55),
+[settle with a signed reading](https://stellar.expert/explorer/testnet/tx/5fe20abc94101d82fe15e1a2080b0d842f0d6fe196eb8ae0757ef9d246530ba7).
+
+The file in `artifacts/` is the one GitHub built: pushing a `release/contract-...` branch runs
+[`release.yml`](../.github/workflows/release.yml), which builds it with the repository stamped in, publishes a release
+and attests it. An identical build of the same source without that stamp,
+[`CCYZP2WQPEAP757P3RYCK7A3VAQIO6HSB2DMBULMMSQ5D5SD7TYCQJ5Q`](https://stellar.expert/explorer/testnet/contract/CCYZP2WQPEAP757P3RYCK7A3VAQIO6HSB2DMBULMMSQ5D5SD7TYCQJ5Q), was used before.
 
 The web app deployed from `main` runs an earlier version,
 [`CDVQBJZRPNC4F3HNY43URBZFLEDFISZ4UI7E447SWIFKRTZG7GHPH2FR`](https://lab.stellar.org/r/testnet/contract/CDVQBJZRPNC4F3HNY43URBZFLEDFISZ4UI7E447SWIFKRTZG7GHPH2FR).
