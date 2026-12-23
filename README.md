@@ -89,15 +89,13 @@ payment, without showing it (a zero-knowledge proof), is an idea we have not des
 
 A home's flexible demand is too small to sell on its own, and a promise to use less is worth nothing unless someone can
 check it and pay for it. ACER reports that [more than 70% of EU households have no dynamic-price
-contract](https://www.acer.europa.eu/monitoring/MMR/barriers-demand-response-2025), so their flexibility never reaches
-the grid.
+contract](https://www.acer.europa.eu/monitoring/MMR/barriers-demand-response-2025), so most have little reason to
+shift their use.
 
-Spain already buys demand response from large consumers: its grid operator
+Spain already pays for demand response: its grid operator
 [reports assigning 2,068 MW](https://www.ree.es/es/nota-de-prensa/2026/11/subasta-srad-asigna-2068-mw-potencia-primer-semestre-2027)
-of it for the first half of 2027. Offers there are reported to need
-[at least 1 MW](https://atticaenergia.es/srad-respuesta-activa-demanda-empresas/), far beyond one home. Spain has also
-[recently regulated the independent aggregator](https://strategicenergy.eu/spain-regulates-independent-aggregators-unlocking-new-power-flexibility-model/),
-a party that can pool small consumers without being their electricity supplier.
+in its auction for the first half of 2027, where an offer must be at least 1 MW, alone or aggregated. That is far beyond
+one home: a home can only take part through someone who pools many of them.
 
 ## Who pays, and why
 
@@ -199,7 +197,7 @@ Built with **Claude Code** (Anthropic) as the coding agent, directed by the proj
   labelled, nothing invented), approved each plan, funded test wallets and reviewed the results.
 - **Claude Code** read the documentation, wrote the contract, the app code, the tests and these texts, ran testnet
   transactions with throwaway and project keys, and opened and merged the pull requests after CI passed.
-- **At runtime** device agents can word their bids with Claude; code re-checks every number, and fixed rules take over
-  without it. The judge demo uses the fixed rules only.
+- **At runtime** the code can ask Claude to word a device agent's bid, with fixed rules taking over without it. That path
+  has not been run on the Stellar deployment, which has no API key. The judge demo uses the fixed rules only.
 
 The AI usage of the earlier work is described in [`docs/hedera/README.md`](docs/hedera/README.md#ai-usage).
