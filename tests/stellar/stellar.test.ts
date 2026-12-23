@@ -5,6 +5,7 @@ import { walletAddress } from "../../src/lib/stellar/address";
 import { ACCOUNT_WASM_HASH, WEBAUTHN_VERIFIER } from "../../src/lib/stellar/config";
 import { parseAccount, parseRound } from "../../src/lib/stellar/escrow";
 import { planNeedSpain } from "../../src/lib/agents/grid";
+import { readiness, tell } from "../../src/lib/stellar/demo";
 import { roundAllowed } from "../../src/lib/stellar/limits";
 import { findSettlement, receiptFrom } from "../../src/lib/stellar/receipt";
 import { meterKey, meterPublicKey, readingMessage, signReading, verifyReading } from "../../src/lib/stellar/meter";
@@ -140,5 +141,21 @@ describe("savings receipt", () => {
     const account = parseAccount({ device: "ev", meter: new Uint8Array(32), earned: 0n, receipts: [{ round: 4n, at: 1n, replay: false, normal_wh: 2n, used_wh: 1n, signature: new Uint8Array(64), saved_wh: 1n, committed_wh: 2n, price_per_kwh: 3n, paid: 4n, delivered: true }] });
     expect(receiptFrom(account, 4n)?.paid).toBe(4n);
     expect(receiptFrom(account, 5n)).toBeNull();
+  });
+});
+
+describe("judge demo", () => {
+  const ready = { gate: { ok: true as const }, tokenUnits: 100_000_000n, xlm: 5000 };
+  it("says in plain words why it cannot run", () => {
+    expect(readiness(ready)).toEqual({ ok: true });
+    expect(readiness({ ...ready, tokenUnits: 0n })).toMatchObject({ ok: false, message: expect.stringContaining("run out of testnet EURC") });
+    expect(readiness({ ...ready, xlm: 3 })).toMatchObject({ ok: false, message: expect.stringContaining("XLM") });
+    expect(readiness({ ...ready, gate: { ok: false, error: "Wait.", retryAfterS: 30 } })).toEqual({ ok: false, message: "Wait.", retryAfterS: 30 });
+  });
+  it("tells Marta's story, and is honest when she is not picked", () => {
+    expect(tell({ type: "auction", winners: ["ev", "workshop"] })?.text).toContain("Marta's EV charger and a workshop");
+    expect(tell({ type: "auction", winners: ["boiler"] })?.title).toBe("Marta's offer was not needed");
+    expect(tell({ type: "paid", payouts: [{ device: "ev", amount: "0.4351" }], token: "EURC", hash: "h" })?.title).toBe("Marta earns 0.4351 EURC");
+    expect(tell({ type: "metered", device: "workshop", normalWh: 1n, usedWh: 0n, cause: "x" })).toBeNull();
   });
 });

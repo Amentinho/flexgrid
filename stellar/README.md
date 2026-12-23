@@ -11,6 +11,7 @@ the rest of the app settles on Hedera and is unchanged.
 
 | Screen | What it does |
 |---|---|
+| `/stellar/demo` | The judge demo: one button, plain-language steps, Marta (a fictional household) is paid for pausing her EV. Fixed bidding rules, so it needs no AI service |
 | `/stellar` | Runs a round: grid need, agent bids, auction, winners recorded in the contract, simulated meter, verifier settles |
 | `/stellar/replay` | Replays one real Spanish peak day, morning and evening: **real grid data, simulated meters** |
 | `/stellar/receipt/...` | One payout: normal and actual use, kWh saved, price, amount, the meter signature checked in your browser, and the settlement transaction |

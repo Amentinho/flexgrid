@@ -37,13 +37,24 @@ export interface StellarRoundDeps {
   /** Outdoor temperature to assume instead of the live forecast. */
   outdoorC?: number;
   say?: (line: string) => void;
+  /** The same progress as `say`, as data. */
+  on?: (event: RoundEvent) => void;
 }
+
+export type RoundEvent =
+  | { type: "need"; kW: number; hours: number; peakEurPerMWh: number; meanEurPerMWh: number }
+  | { type: "bids"; bids: { device: string; kW: number; pricePerKWh: number }[] }
+  | { type: "auction"; winners: string[] }
+  | { type: "opened"; id: bigint; deposit: string; token: string; hash: string }
+  | { type: "metered"; device: string; normalWh: bigint; usedWh: bigint; cause: string }
+  | { type: "paid"; payouts: { device: string; amount: string }[]; token: string; hash: string };
 
 const tx = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
 
 export async function runStellarRound(d: StellarRoundDeps): Promise<{ id: bigint | null }> {
   const { cfg } = d;
   const say = d.say ?? (() => {});
+  const on = d.on ?? (() => {});
   const s = server(cfg.rpcUrl);
   const operator = Keypair.fromSecret(cfg.operatorKey);
   const verifier = Keypair.fromSecret(cfg.verifierKey);
@@ -83,6 +94,9 @@ export async function runStellarRound(d: StellarRoundDeps): Promise<{ id: bigint
   const budget = [need.capUnits, cfg.maxRoundUnits / UNITS_PER_CENT, balance / UNITS_PER_CENT].reduce((a, b) => (b < a ? b : a));
   if (budget <= 0n) throw new Error(`The operator holds no ${cfg.tokenCode}. Fund ${operator.publicKey()} first.`);
   say(`Grid agent: needs ${need.kW} kW, budget ${money(budget * UNITS_PER_CENT)}. ${need.signal}`);
+  const prices = grid.prices.points.map((p) => p.eurPerMWh);
+  const inWindow = grid.prices.points.filter((p) => p.start >= win.start && p.start < win.end).map((p) => p.eurPerMWh);
+  on({ type: "need", kW: need.kW, hours, peakEurPerMWh: Math.max(...(inWindow.length ? inWindow : prices)), meanEurPerMWh: prices.reduce((a, b) => a + b, 0) / prices.length });
 
   // 2. Bids, then the reverse auction.
   const bids: Bid[] = [];
@@ -109,11 +123,13 @@ export async function runStellarRound(d: StellarRoundDeps): Promise<{ id: bigint
     say(bid.bid ? `  ${dev.label}${yours}: ${bid.bid.kW} kW at ${bid.pricePerKWh}/kWh [${bid.decidedBy}]` : `  ${dev.label}${yours}: no bid`);
     if (bid.bid) bids.push({ ...bid.bid, agent: dev.label });
   }
+  on({ type: "bids", bids: bids.map((b) => ({ device: b.agent, kW: b.kW, pricePerKWh: Number(b.priceUnits) / 100 / (b.kW * hours) })) });
   const award = clearAuction({ kW: need.kW, capUnits: budget }, bids);
   if (!award.winners.length) {
     say("Auction: no winner this round.");
     return { id: null };
   }
+  on({ type: "auction", winners: award.winners.map((w) => w.agent) });
   say(`Auction: ${award.status}, winners ${award.winners.map((w) => w.agent).join(", ")}.`);
   if (device && !award.winners.some((w) => w.agent === device)) say(`Your ${device} did not win this round, so your wallet is not paid.`);
 
@@ -129,6 +145,8 @@ export async function runStellarRound(d: StellarRoundDeps): Promise<{ id: bigint
   const names = winners.map((w) => (w.label === device ? `${w.label} (your wallet)` : w.label)).join(", ");
   say(`Operator deposited ${money(deposit)} for round ${id}: ${names}  ${tx(opened.hash)}`);
 
+  on({ type: "opened", id, deposit: formatToken(deposit, 2), token: cfg.tokenCode, hash: opened.hash });
+
   // 4. SIMULATED meters, seeded by a ledger hash nobody knew when bidding.
   const seed = (await s.getLedgers({ startLedger: opened.ledger, pagination: { limit: 1 } })).ledgers[0].hash;
   const events = (d.ownerEvents ?? []).filter((l) => OWNER_EVENTS[l]);
@@ -140,6 +158,7 @@ export async function runStellarRound(d: StellarRoundDeps): Promise<{ id: bigint
     const signed = signReading(cfg.meterSecret, { contractId: cfg.contractId, round: id, account: w.account, device: w.label, normalWh: wattHours(r.beforeKWh), usedWh: wattHours(r.afterKWh) });
     const saved = signed.normalWh > signed.usedWh ? signed.normalWh - signed.usedWh : 0n;
     say(`  ${w.label}: meter signed ${Number(signed.usedWh) / 1000} kWh used against ${Number(signed.normalWh) / 1000} normal, saved ${Number(saved) / 1000} (simulated: ${r.cause})`);
+    on({ type: "metered", device: w.label, normalWh: signed.normalWh, usedWh: signed.usedWh, cause: r.cause });
     return { ...w, ...signed, saved };
   });
 
@@ -147,5 +166,6 @@ export async function runStellarRound(d: StellarRoundDeps): Promise<{ id: bigint
   const settled = await invoke(s, verifier, cfg.contractId, "settle", [sc.u64(id), sc.readings(readings)]);
   for (const r of readings) say(`Paid ${r.label}${r.label === device ? " (your wallet)" : ""}: ${money(payout(r.pricePerKWh, r.saved, r.committedWh))}`);
   say(`Contract checked the meter signatures and paid; remainder returned to the operator  ${tx(settled.hash)}`);
+  on({ type: "paid", payouts: readings.map((r) => ({ device: r.label, amount: formatToken(payout(r.pricePerKWh, r.saved, r.committedWh), 4) })), token: cfg.tokenCode, hash: settled.hash });
   return { id };
 }

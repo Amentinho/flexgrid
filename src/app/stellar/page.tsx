@@ -19,6 +19,13 @@ export default function StellarPage() {
         Device agents bid to shed load. The FlexEscrow contract holds the deposit, each device's meter signs its readings, the contract checks the signatures and pays kWh × price in {view?.tokenCode ?? "EURC"}. In this demo one server holds
         both the operator and the verifier keys: they are separate roles, not separate parties.
       </p>
+      <section className="card">
+        <h2>Start here</h2>
+        <p className="small muted">Marta, a fictional household, earns euros for pausing her EV at peak time. One button, about a minute, no sign-up.</p>
+        <Link href="/stellar/demo">
+          <button className="primary">See Marta&apos;s story →</button>
+        </Link>
+      </section>
       <div className="row">
         <Link href="/stellar/home">{wallet ? "Your household wallet →" : "Get a household wallet →"}</Link>
         <Link href="/stellar/replay">Replay a real peak day</Link>
